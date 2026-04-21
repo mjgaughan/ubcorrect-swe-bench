@@ -9,7 +9,13 @@ def _write_cargo_lock_script(filename: str) -> list[str]:
         f"cat > Cargo.lock <<'EOF_CARGO_LOCK'\n{cargo_lock_content}\nEOF_CARGO_LOCK"
     ]
 
-# Constants - Task Instance Installation Environment
+
+_TEST_CARGO = "cargo test --no-fail-fast --all-features"
+
+# ===========================================================================
+# Original rscore-swe-bench specs (instance-id keyed)
+# ===========================================================================
+
 SPECS_RIPGREP = {
     "2576": {
         "docker_specs": {"rust_version": "1.81"},
@@ -172,9 +178,7 @@ TOKIO_SPECS = {
     "6724": {
         "docker_specs": {"rust_version": "1.83"},
         "pre_install": _write_cargo_lock_script("tokio-rs__tokio-6724.Cargo.lock"),
-        # install only as much as needed to run the tests
         "install": ["RUSTFLAGS=-Awarnings cargo test --locked --test io_write_all_buf --no-fail-fast --no-run"],
-        # no build step, cargo test will build the relevant packages
         "test_cmd": ["RUSTFLAGS=-Awarnings cargo test --test io_write_all_buf --no-fail-fast"],
     },
     "6838": {
@@ -246,6 +250,35 @@ TOKIO_SPECS = {
             'RUSTFLAGS="-Awarnings --cfg tokio_unstable" cargo test --test fs_file --no-fail-fast'
         ],
     },
+}
+
+# Tokio specs from Rust-SWE-Bench (semver-versioned instances)
+_TOKIO_MULTILINGUAL_VERSIONS = [
+    "1.9", "1.8", "1.7", "1.6", "1.5", "1.41", "1.40", "1.4", "1.39", "1.38",
+    "1.37", "1.36", "1.35", "1.34", "1.33", "1.32", "1.31", "1.3", "1.29",
+    "1.28", "1.26", "1.25", "1.24", "1.23", "1.22", "1.21", "1.20", "1.17",
+    "1.16", "1.15", "1.14", "1.12", "1.11", "1.1", "1.0", "0.3",
+]
+SPECS_TOKIO_MULTILINGUAL = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            r"sed -i 's/#!\[deny(unused_must_use)\]/#![warn(unused_must_use)]/' ./tokio/src/lib.rs",
+        ],
+        "test_cmd": ["cargo test --no-fail-fast"],
+    }
+    for k in _TOKIO_MULTILINGUAL_VERSIONS
+}
+SPECS_TOKIO_MULTILINGUAL["0.2"] = {
+    "docker_specs": {"rust_version": "1.81.0"},
+    "pre_install": [
+        r"sed -i 's/#!\[deny(unused_must_use)\]/#![warn(unused_must_use)]/' ./tokio/src/lib.rs",
+        "set +e",
+        r"sed -E -i 's/nightly-2019[a-zA-Z0-9_\-]+/1.81.0/' ./rust-toolchain",
+        "sed -i 's/security-framework = \"0.2\"/security-framework = \"3.0.0-beta.2\"/' ./tokio-tls/Cargo.toml",
+        "set -e",
+    ],
+    "test_cmd": ["cargo test --no-fail-fast"],
 }
 
 COREUTILS_SPECS = {
@@ -377,14 +410,303 @@ AXUM_SPECS = {
     },
 }
 
+# ===========================================================================
+# Specs from Rust-SWE-Bench (semver-versioned instances)
+# ===========================================================================
+
+SPECS_SERDE = {
+    k: {
+        "docker_specs": {"rust_version": "nightly"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["1.21", "1.20", "1.19"]
+}
+SPECS_SERDE.update({
+    k: {
+        "docker_specs": {"rust_version": "nightly"},
+        "test_cmd": ["cd test_suite && cargo test --features unstable"],
+    }
+    for k in ["1.18", "1.17", "1.16"]
+})
+
+SPECS_PROC_MACRO2 = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["1.0", "0.4", "0.3", "0.2", "0.1"]
+}
+
+SPECS_BITFLAGS = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["2.5", "2.4", "2.3", "2.2", "2.1", "2.0", "1.2"]
+}
+SPECS_BITFLAGS["1.3"] = {
+    "docker_specs": {"rust_version": "1.81.0"},
+    "pre_install": [
+        r"""sed -i '/\[dependencies\]/a serde = { version = "1.0.210", features = ["derive"] }' Cargo.toml""",
+        r"""sed -i 's/serde_json = "1.0"/serde_json = "1.0.69"/' Cargo.toml""",
+        r"""sed -i 's/default = \[\]/default = ["derive"]/' Cargo.toml""",
+        r"""sed -i '/example_generated = \[\]/i derive = ["serde/derive"]' Cargo.toml""",
+    ],
+    "test_cmd": [_TEST_CARGO],
+}
+
+# arrow-rs: group by which Cargo.toml patches are needed
+SPECS_ARROW = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            "pip install pyarrow",
+            "git submodule update --init",
+        ],
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["53.3", "53.2", "53.0", "52.2", "52.1", "52.0", "51.0", "50.0"]
+}
+SPECS_ARROW.update({
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            r"""sed -i 's/ahash = { version = "0.8"/ahash = { version = "0.8.8"/' ./arrow/Cargo.toml""",
+            r"""sed -i 's/proc-macro2 = { version = "=1\.0\.[0-9]\+"/proc-macro2 = { version = "=1.0.75"/' ./arrow-flight/gen/Cargo.toml""",
+            "git submodule update --init",
+        ],
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["49.0", "48.0", "47.0"]
+})
+SPECS_ARROW.update({
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            r"""sed -i 's/proc-macro2 = { version = "=1\.0\.[0-9]\+"/proc-macro2 = { version = "=1.0.75"/' ./arrow-flight/gen/Cargo.toml""",
+            "git submodule update --init",
+        ],
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["46.0", "45.0", "40.0", "39.0", "38.0", "37.0", "36.0", "35.0"]
+})
+SPECS_ARROW.update({
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            r"""sed -i 's/proc-macro2 = { version = "=1\.0\.[0-9]\+"/proc-macro2 = { version = "=1.0.75"/' ./arrow-flight/Cargo.toml""",
+            "git submodule update --init",
+        ],
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in [
+        "34.0", "33.0", "32.0", "31.0", "30.0", "29.0", "28.0", "27.0", "26.0",
+        "25.0", "24.0", "21.0", "20.0", "19.0", "18.0", "17.0", "16.0", "15.0",
+        "14.0", "13.0", "11.1", "11.0", "10.0", "9.0", "8.0", "7.0",
+    ]
+})
+SPECS_ARROW.update({
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            r"""sed -i 's/proc-macro2 = "=1\.0\.[0-9]\+"/proc-macro2 = "=1.0.75"/' ./arrow-flight/Cargo.toml""",
+            "git submodule update --init",
+        ],
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["0.8", "0.6", "0.3"]
+})
+
+SPECS_SPIN = {
+    "3.2": {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            "rustup target add wasm32-wasip1 && rustup target add wasm32-unknown-unknown",
+            "rustup target add wasm32-wasi",
+            "cargo update",
+            "apt update",
+            "apt install -y pkg-config libssl-dev",
+        ],
+        # PKG_CONFIG_PATH must be set in the same shell that runs make
+        "test_cmd": [
+            "export PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:${PKG_CONFIG_PATH:-} && make test-unit test-integration"
+        ],
+    }
+}
+
+SPECS_SYSINFO = {
+    k: {
+        "docker_specs": {"rust_version": "1.74"},
+        "test_cmd": ["cargo test --no-fail-fast"],
+    }
+    for k in [
+        "0.8", "0.6", "0.30", "0.32", "0.31", "0.29", "0.28", "0.27", "0.26",
+        "0.24", "0.23", "0.22", "0.21", "0.2", "0.18", "0.17", "0.16", "0.15",
+        "0.14", "0.13", "0.11", "0.10",
+    ]
+}
+
+SPECS_REGEX = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": ["./test"],
+    }
+    for k in ["1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10"]
+}
+SPECS_REGEX.update({
+    k: {
+        "docker_specs": {"rust_version": "1.24.1"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["0.1", "0.2", "1.0", "1.1"]
+})
+
+SPECS_SYN = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "pre_install": [
+            "apt update",
+            "apt install -y pkg-config libssl-dev",
+        ],
+        # PKG_CONFIG_PATH must be set in the same shell that invokes cargo
+        "test_cmd": [
+            "export PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:${PKG_CONFIG_PATH:-} && "
+            + _TEST_CARGO
+        ],
+    }
+    for k in ["1.0", "2.0"]
+}
+
+SPECS_RAYON = {
+    "1.6": {
+        "docker_specs": {"rust_version": "nightly"},
+        "test_cmd": ["cargo test --all --no-fail-fast --all-features"],
+    }
+}
+
+SPECS_INDEXMAP = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["2.2", "1.8", "1.6", "1.4", "1.2", "1.1", "0.4", "0.3", "0.2"]
+}
+
+SPECS_CROSSBEAM = {
+    k: {
+        "docker_specs": {"rust_version": "nightly"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["0.8", "0.7", "0.6", "0.5", "0.4", "0.3", "0.2", "0.1"]
+}
+
+SPECS_RAND = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": [r'export RUSTFLAGS="-Awarnings -Auseless_deprecated" && cargo test --all --no-fail-fast'],
+    }
+    for k in ["0.9", "0.8", "0.7", "0.6", "0.5"]
+}
+
+SPECS_LOG = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": [r'export RUSTFLAGS="-Awarnings" && cargo test --all --no-fail-fast --all-features'],
+    }
+    for k in ["0.4", "0.3"]
+}
+
+SPECS_HYPER = {
+    k: {
+        "docker_specs": {"rust_version": "1.81.0"},
+        "test_cmd": [_TEST_CARGO],
+    }
+    for k in ["1.5", "1.4", "1.3", "1.2", "1.1", "1.0"]
+}
+
+SPECS_DENO = {
+    "2.1": {
+        "docker_specs": {"rust_version": "1.83.0"},
+        "pre_install": [
+            "apt install -y lsb-release wget software-properties-common gnupg",
+            "git submodule update --init --recursive",
+            "wget https://apt.llvm.org/llvm.sh",
+            "chmod +x llvm.sh",
+            "./llvm.sh 17",
+            "apt install --install-recommends -y cmake libglib2.0-dev",
+            "apt install -y protobuf-compiler",
+            "apt-get update",
+            "apt-get install -y python3",
+            'ln -sf "$(which python3)" /usr/bin/python',
+        ],
+        "test_cmd": [
+            "cargo test -vv",
+            "target/debug/deno test -A --unstable --lock=tools/deno.lock.json --config tests/config/deno.json tests/unit",
+        ],
+    }
+}
+
+# clap uses a permissive log parser (search vs match); no version-specific specs known
+SPECS_CLAP = {
+    None: {
+        "docker_specs": {"rust_version": "1.81"},
+        "test_cmd": [_TEST_CARGO],
+    }
+}
+
+# ===========================================================================
+# Additional custom repos
+# ===========================================================================
+
+# Toolchain version from aptos-labs/aptos-core rust-toolchain.toml
+SPECS_APTOS = {
+    None: {
+        "docker_specs": {"rust_version": "1.93.1"},
+        "test_cmd": ["cargo test --no-fail-fast"],
+    }
+}
+
+# Toolchain version from unicode-org/icu4x rust-toolchain.toml
+SPECS_ICU4X = {
+    None: {
+        "docker_specs": {"rust_version": "1.95"},
+        "test_cmd": [_TEST_CARGO],
+    }
+}
+
+# ===========================================================================
+# Aggregate mappings
+# ===========================================================================
+
 MAP_REPO_VERSION_TO_SPECS_RUST = {
+    # Original rscore-swe-bench repos
     "burntsushi/ripgrep": SPECS_RIPGREP,
     "sharkdp/bat": SPECS_BAT,
     "astral-sh/ruff": SPECS_RUFF,
-    "tokio-rs/tokio": TOKIO_SPECS,
+    "tokio-rs/tokio": {**TOKIO_SPECS, **SPECS_TOKIO_MULTILINGUAL},
     "uutils/coreutils": COREUTILS_SPECS,
     "nushell/nushell": NUSHELL_SPECS,
     "tokio-rs/axum": AXUM_SPECS,
+    # From Rust-SWE-Bench
+    "serde-rs/serde": SPECS_SERDE,
+    "dtolnay/proc-macro2": SPECS_PROC_MACRO2,
+    "bitflags/bitflags": SPECS_BITFLAGS,
+    "apache/arrow-rs": SPECS_ARROW,
+    "fermyon/spin": SPECS_SPIN,
+    "GuillaumeGomez/sysinfo": SPECS_SYSINFO,
+    "rust-lang/regex": SPECS_REGEX,
+    "dtolnay/syn": SPECS_SYN,
+    "rayon-rs/rayon": SPECS_RAYON,
+    "indexmap-rs/indexmap": SPECS_INDEXMAP,
+    "crossbeam-rs/crossbeam": SPECS_CROSSBEAM,
+    "rust-random/rand": SPECS_RAND,
+    "rust-lang/log": SPECS_LOG,
+    "hyperium/hyper": SPECS_HYPER,
+    "denoland/deno": SPECS_DENO,
+    "clap-rs/clap": SPECS_CLAP,
+    # Additional custom repos
+    "aptos-labs/aptos-core": SPECS_APTOS,
+    "unicode-org/icu4x": SPECS_ICU4X,
 }
 
 # Constants - Repository Specific Installation Instructions
