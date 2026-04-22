@@ -342,6 +342,12 @@ NUSHELL_SPECS = {
         "build": ["cargo build"],
         "test_cmd": ["cargo test -p nu-command --no-fail-fast ls::"],
     },
+    None: {
+        "docker_specs": {"rust_version": "1.79"},
+        "install": ["cargo test --no-run"],
+        "build": ["cargo build"],
+        "test_cmd": ["cargo test --no-fail-fast"],
+    },
 }
 
 AXUM_SPECS = {
