@@ -11,7 +11,7 @@ from swebench.harness.utils import get_modified_files
 
 def get_test_cmds(instance) -> list:
     _repo_specs = MAP_REPO_VERSION_TO_SPECS[instance["repo"]]
-    version = instance["version"]
+    version = instance.get("version", None)
     spec = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
     test_cmd = spec["test_cmd"]
     return [test_cmd] if isinstance(test_cmd, str) else test_cmd

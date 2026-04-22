@@ -667,10 +667,11 @@ SPECS_APTOS = {
 }
 
 # Toolchain version from unicode-org/icu4x rust-toolchain.toml
+# NOTE: This works for unicode-org__icu4x-6776 under QEMU, other icu4x instances may require different toolchain versions or additional install/test steps
 SPECS_ICU4X = {
     None: {
         "docker_specs": {"rust_version": "1.95"},
-        "test_cmd": [_TEST_CARGO],
+        "test_cmd": ["cargo test --no-fail-fast -p ixdtf"],
     }
 }
 

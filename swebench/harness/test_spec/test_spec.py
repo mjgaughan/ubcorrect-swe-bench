@@ -1,5 +1,6 @@
 import hashlib
 import json
+import ast
 
 from dataclasses import dataclass
 from typing import Any, Optional, Union, cast
@@ -198,7 +199,11 @@ def make_test_spec(
             # If P2P, F2P keys not found, it's a validation instance
             return []
         if isinstance(instance[key], str):
-            return json.loads(instance[key])
+            # Swe-bench ++ test arrays are formatted as Python lists, so we must parse differently
+            try:
+                return json.loads(instance[key])
+            except json.JSONDecodeError:
+                return ast.literal_eval(instance[key])
         return instance[key]
 
     pass_to_pass = _from_json_or_obj("PASS_TO_PASS")
