@@ -27532,7 +27532,13 @@ in the current run will be removed.</p>
 <span class="normal">90</span>
 <span class="normal">91</span>
 <span class="normal">92</span>
-<span class="normal">93</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_logs_eval</span><span class="p">(</span><span class="n">test_spec</span><span class="p">:</span> <span class="n">TestSpec</span><span class="p">,</span> <span class="n">log_fp</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]:</span>
+<span class="normal">93</span>
+<span class="normal">94</span>
+<span class="normal">95</span>
+<span class="normal">96</span>
+<span class="normal">97</span>
+<span class="normal">98</span>
+<span class="normal">99</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_logs_eval</span><span class="p">(</span><span class="n">test_spec</span><span class="p">:</span> <span class="n">TestSpec</span><span class="p">,</span> <span class="n">log_fp</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Retrieve evaluation results for a task instance from its corresponding log file</span>
 
@@ -27548,7 +27554,13 @@ in the current run will be removed.</p>
     <span class="n">version</span> <span class="o">=</span> <span class="n">test_spec</span><span class="o">.</span><span class="n">version</span>
     <span class="n">log_parser</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_PARSER</span><span class="p">[</span><span class="n">repo</span><span class="p">]</span>
     <span class="n">repo_specs</span> <span class="o">=</span> <span class="n">MAP_REPO_VERSION_TO_SPECS</span><span class="p">[</span><span class="n">repo</span><span class="p">]</span>
-    <span class="n">specs</span> <span class="o">=</span> <span class="n">repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span> <span class="k">if</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">repo_specs</span> <span class="k">else</span> <span class="n">repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
+    <span class="n">instance_suffix</span> <span class="o">=</span> <span class="n">test_spec</span><span class="o">.</span><span class="n">instance_id</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"-"</span> <span class="ow">in</span> <span class="n">test_spec</span><span class="o">.</span><span class="n">instance_id</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">instance_suffix</span> <span class="ow">in</span> <span class="n">repo_specs</span><span class="p">:</span>
+        <span class="n">specs</span> <span class="o">=</span> <span class="n">repo_specs</span><span class="p">[</span><span class="n">instance_suffix</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">repo_specs</span><span class="p">:</span>
+        <span class="n">specs</span> <span class="o">=</span> <span class="n">repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">specs</span> <span class="o">=</span> <span class="n">repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
     <span class="n">test_cmd</span> <span class="o">=</span> <span class="n">specs</span><span class="p">[</span><span class="s2">"test_cmd"</span><span class="p">]</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">test_cmd</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
         <span class="n">test_cmd</span> <span class="o">=</span> <span class="n">test_cmd</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
@@ -27692,13 +27704,7 @@ in the current run will be removed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/grading.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 96</span>
-<span class="normal"> 97</span>
-<span class="normal"> 98</span>
-<span class="normal"> 99</span>
-<span class="normal">100</span>
-<span class="normal">101</span>
-<span class="normal">102</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">102</span>
 <span class="normal">103</span>
 <span class="normal">104</span>
 <span class="normal">105</span>
@@ -27789,7 +27795,13 @@ in the current run will be removed.</p>
 <span class="normal">190</span>
 <span class="normal">191</span>
 <span class="normal">192</span>
-<span class="normal">193</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_eval_tests_report</span><span class="p">(</span>
+<span class="normal">193</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_eval_tests_report</span><span class="p">(</span>
     <span class="n">eval_status_map</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="n">gold_results</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="n">calculate_to_fail</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -27911,14 +27923,14 @@ in the current run will be removed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/grading.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">196</span>
-<span class="normal">197</span>
-<span class="normal">198</span>
-<span class="normal">199</span>
-<span class="normal">200</span>
-<span class="normal">201</span>
-<span class="normal">202</span>
-<span class="normal">203</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_fail_to_pass</span><span class="p">(</span><span class="n">report</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_fail_to_pass</span><span class="p">(</span><span class="n">report</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Compute fail-to-pass metric. Accepts single report as argument.</span>
 <span class="sd">    """</span>
@@ -27950,15 +27962,15 @@ in the current run will be removed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/grading.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">206</span>
-<span class="normal">207</span>
-<span class="normal">208</span>
-<span class="normal">209</span>
-<span class="normal">210</span>
-<span class="normal">211</span>
-<span class="normal">212</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">212</span>
 <span class="normal">213</span>
-<span class="normal">214</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_pass_to_pass</span><span class="p">(</span><span class="n">report</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">compute_pass_to_pass</span><span class="p">(</span><span class="n">report</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Compute pass-to-pass metric. Accepts single report as argument.</span>
 <span class="sd">    """</span>
@@ -28000,13 +28012,7 @@ in the current run will be removed.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/grading.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">217</span>
-<span class="normal">218</span>
-<span class="normal">219</span>
-<span class="normal">220</span>
-<span class="normal">221</span>
-<span class="normal">222</span>
-<span class="normal">223</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">223</span>
 <span class="normal">224</span>
 <span class="normal">225</span>
 <span class="normal">226</span>
@@ -28017,7 +28023,13 @@ in the current run will be removed.</p>
 <span class="normal">231</span>
 <span class="normal">232</span>
 <span class="normal">233</span>
-<span class="normal">234</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_resolution_status</span><span class="p">(</span><span class="n">report</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_resolution_status</span><span class="p">(</span><span class="n">report</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Determine resolved status of an evaluation instance</span>
 
@@ -28146,13 +28158,7 @@ and evaluation log.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/grading.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">237</span>
-<span class="normal">238</span>
-<span class="normal">239</span>
-<span class="normal">240</span>
-<span class="normal">241</span>
-<span class="normal">242</span>
-<span class="normal">243</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">243</span>
 <span class="normal">244</span>
 <span class="normal">245</span>
 <span class="normal">246</span>
@@ -28206,7 +28212,13 @@ and evaluation log.</p>
 <span class="normal">294</span>
 <span class="normal">295</span>
 <span class="normal">296</span>
-<span class="normal">297</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_eval_report</span><span class="p">(</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_eval_report</span><span class="p">(</span>
     <span class="n">test_spec</span><span class="p">:</span> <span class="n">TestSpec</span><span class="p">,</span>
     <span class="n">prediction</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="n">test_log_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -40453,7 +40465,13 @@ If the environment script list changes, the image will be rebuilt automatically.
 <span class="normal">238</span>
 <span class="normal">239</span>
 <span class="normal">240</span>
-<span class="normal">241</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_test_spec</span><span class="p">(</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_test_spec</span><span class="p">(</span>
     <span class="n">instance</span><span class="p">:</span> <span class="n">SWEbenchInstance</span><span class="p">,</span>
     <span class="n">namespace</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">base_image_tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LATEST</span><span class="p">,</span>
@@ -40493,7 +40511,13 @@ If the environment script list changes, the image will be rebuilt automatically.
     <span class="n">env_name</span> <span class="o">=</span> <span class="s2">"testbed"</span>
     <span class="n">repo_directory</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"/</span><span class="si">{</span><span class="n">env_name</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">_repo_specs</span> <span class="o">=</span> <span class="n">MAP_REPO_VERSION_TO_SPECS</span><span class="p">[</span><span class="n">repo</span><span class="p">]</span>
-    <span class="n">specs</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span> <span class="k">if</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">_repo_specs</span> <span class="k">else</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
+    <span class="n">instance_suffix</span> <span class="o">=</span> <span class="n">instance_id</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"-"</span> <span class="ow">in</span> <span class="n">instance_id</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">instance_suffix</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
+        <span class="n">specs</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">instance_suffix</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
+        <span class="n">specs</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">specs</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
     <span class="n">docker_specs</span> <span class="o">=</span> <span class="n">specs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"docker_specs"</span><span class="p">,</span> <span class="p">{})</span>
 
     <span class="n">repo_script_list</span> <span class="o">=</span> <span class="n">make_repo_script_list</span><span class="p">(</span>
@@ -40582,15 +40606,29 @@ If the environment script list changes, the image will be rebuilt automatically.
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">12</span>
-<span class="normal">13</span>
-<span class="normal">14</span>
-<span class="normal">15</span>
-<span class="normal">16</span>
-<span class="normal">17</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_test_cmds</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">17</span>
+<span class="normal">18</span>
+<span class="normal">19</span>
+<span class="normal">20</span>
+<span class="normal">21</span>
+<span class="normal">22</span>
+<span class="normal">23</span>
+<span class="normal">24</span>
+<span class="normal">25</span>
+<span class="normal">26</span>
+<span class="normal">27</span>
+<span class="normal">28</span>
+<span class="normal">29</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_test_cmds</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
     <span class="n">_repo_specs</span> <span class="o">=</span> <span class="n">MAP_REPO_VERSION_TO_SPECS</span><span class="p">[</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">]]</span>
+    <span class="n">instance_id</span> <span class="o">=</span> <span class="n">instance</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"instance_id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">instance_suffix</span> <span class="o">=</span> <span class="n">instance_id</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"-"</span> <span class="ow">in</span> <span class="n">instance_id</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">version</span> <span class="o">=</span> <span class="n">instance</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"version"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span> <span class="k">if</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">_repo_specs</span> <span class="k">else</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">instance_suffix</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
+        <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">instance_suffix</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
+        <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
     <span class="n">test_cmd</span> <span class="o">=</span> <span class="n">spec</span><span class="p">[</span><span class="s2">"test_cmd"</span><span class="p">]</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">test_cmd</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">test_cmd</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">test_cmd</span>
 </code></pre></div></td></tr></tbody></table></div>
@@ -40618,27 +40656,27 @@ This is the setup script for the instance image.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">23</span>
-<span class="normal">24</span>
-<span class="normal">25</span>
-<span class="normal">26</span>
-<span class="normal">27</span>
-<span class="normal">28</span>
-<span class="normal">29</span>
-<span class="normal">30</span>
-<span class="normal">31</span>
-<span class="normal">32</span>
-<span class="normal">33</span>
-<span class="normal">34</span>
-<span class="normal">35</span>
-<span class="normal">36</span>
-<span class="normal">37</span>
-<span class="normal">38</span>
-<span class="normal">39</span>
-<span class="normal">40</span>
-<span class="normal">41</span>
-<span class="normal">42</span>
-<span class="normal">43</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_repo_script_list_common</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">70</span>
+<span class="normal">71</span>
+<span class="normal">72</span>
+<span class="normal">73</span>
+<span class="normal">74</span>
+<span class="normal">75</span>
+<span class="normal">76</span>
+<span class="normal">77</span>
+<span class="normal">78</span>
+<span class="normal">79</span>
+<span class="normal">80</span>
+<span class="normal">81</span>
+<span class="normal">82</span>
+<span class="normal">83</span>
+<span class="normal">84</span>
+<span class="normal">85</span>
+<span class="normal">86</span>
+<span class="normal">87</span>
+<span class="normal">88</span>
+<span class="normal">89</span>
+<span class="normal">90</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_repo_script_list_common</span><span class="p">(</span>
     <span class="n">specs</span><span class="p">,</span> <span class="n">repo</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">env_name</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
@@ -40684,18 +40722,18 @@ This is the setup script for the environment image.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">46</span>
-<span class="normal">47</span>
-<span class="normal">48</span>
-<span class="normal">49</span>
-<span class="normal">50</span>
-<span class="normal">51</span>
-<span class="normal">52</span>
-<span class="normal">53</span>
-<span class="normal">54</span>
-<span class="normal">55</span>
-<span class="normal">56</span>
-<span class="normal">57</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 93</span>
+<span class="normal"> 94</span>
+<span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span>
+<span class="normal">101</span>
+<span class="normal">102</span>
+<span class="normal">103</span>
+<span class="normal">104</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Creates the list of commands to set up the environment for testing.</span>
 <span class="sd">    This is the setup script for the environment image.</span>
@@ -40731,43 +40769,45 @@ This is the setup script for the environment image.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">60</span>
-<span class="normal">61</span>
-<span class="normal">62</span>
-<span class="normal">63</span>
-<span class="normal">64</span>
-<span class="normal">65</span>
-<span class="normal">66</span>
-<span class="normal">67</span>
-<span class="normal">68</span>
-<span class="normal">69</span>
-<span class="normal">70</span>
-<span class="normal">71</span>
-<span class="normal">72</span>
-<span class="normal">73</span>
-<span class="normal">74</span>
-<span class="normal">75</span>
-<span class="normal">76</span>
-<span class="normal">77</span>
-<span class="normal">78</span>
-<span class="normal">79</span>
-<span class="normal">80</span>
-<span class="normal">81</span>
-<span class="normal">82</span>
-<span class="normal">83</span>
-<span class="normal">84</span>
-<span class="normal">85</span>
-<span class="normal">86</span>
-<span class="normal">87</span>
-<span class="normal">88</span>
-<span class="normal">89</span>
-<span class="normal">90</span>
-<span class="normal">91</span>
-<span class="normal">92</span>
-<span class="normal">93</span>
-<span class="normal">94</span>
-<span class="normal">95</span>
-<span class="normal">96</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">107</span>
+<span class="normal">108</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span>
+<span class="normal">118</span>
+<span class="normal">119</span>
+<span class="normal">120</span>
+<span class="normal">121</span>
+<span class="normal">122</span>
+<span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span>
+<span class="normal">126</span>
+<span class="normal">127</span>
+<span class="normal">128</span>
+<span class="normal">129</span>
+<span class="normal">130</span>
+<span class="normal">131</span>
+<span class="normal">132</span>
+<span class="normal">133</span>
+<span class="normal">134</span>
+<span class="normal">135</span>
+<span class="normal">136</span>
+<span class="normal">137</span>
+<span class="normal">138</span>
+<span class="normal">139</span>
+<span class="normal">140</span>
+<span class="normal">141</span>
+<span class="normal">142</span>
+<span class="normal">143</span>
+<span class="normal">144</span>
+<span class="normal">145</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
     <span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">test_patch</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
@@ -40787,6 +40827,8 @@ This is the setup script for the environment image.</p>
 
     <span class="n">apply_test_patch_command</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"git apply --verbose --reject - &lt;&lt;'</span><span class="si">{</span><span class="n">HEREDOC_DELIMITER</span><span class="si">}</span><span class="s2">'</span><span class="se">\n</span><span class="si">{</span><span class="n">test_patch</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">HEREDOC_DELIMITER</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">test_commands</span> <span class="o">=</span> <span class="n">get_test_cmds</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
+
+    <span class="n">test_commands</span> <span class="o">=</span> <span class="n">_build_strict_test_cmds</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">test_commands</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
     <span class="n">eval_commands</span> <span class="o">=</span> <span class="p">[</span>
         <span class="sa">f</span><span class="s2">"cd </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="sa">f</span><span class="s2">"git config --global --add safe.directory </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>  <span class="c1"># for nonroot user</span>
