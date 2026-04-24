@@ -21,9 +21,7 @@ def get_test_cmds(instance) -> list:
         from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
         _repo_specs = SPECS_RUSTBENCH_GENERIC
     version = instance.get("version", None)
-    if instance_suffix in _repo_specs:
-        spec = _repo_specs[instance_suffix]
-    elif version in _repo_specs:
+    if version in _repo_specs:
         spec = _repo_specs[version]
     else:
         spec = _repo_specs[None]
