@@ -40976,18 +40976,14 @@ If the environment script list changes, the image will be rebuilt automatically.
 <span class="normal">26</span>
 <span class="normal">27</span>
 <span class="normal">28</span>
-<span class="normal">29</span>
-<span class="normal">30</span>
-<span class="normal">31</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_test_cmds</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="normal">29</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_test_cmds</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
     <span class="c1"># Same fallback as make_test_spec for unmapped rustbench repos.</span>
     <span class="n">_repo_specs</span> <span class="o">=</span> <span class="n">MAP_REPO_VERSION_TO_SPECS</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">])</span>
     <span class="k">if</span> <span class="n">_repo_specs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">swebench.harness.constants.rust</span><span class="w"> </span><span class="kn">import</span> <span class="n">SPECS_RUSTBENCH_GENERIC</span>
         <span class="n">_repo_specs</span> <span class="o">=</span> <span class="n">SPECS_RUSTBENCH_GENERIC</span>
     <span class="n">version</span> <span class="o">=</span> <span class="n">instance</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"version"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">instance_suffix</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
-        <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">instance_suffix</span><span class="p">]</span>
-    <span class="k">elif</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">version</span> <span class="ow">in</span> <span class="n">_repo_specs</span><span class="p">:</span>
         <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="n">version</span><span class="p">]</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">spec</span> <span class="o">=</span> <span class="n">_repo_specs</span><span class="p">[</span><span class="kc">None</span><span class="p">]</span>
@@ -41018,7 +41014,9 @@ This is the setup script for the instance image.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">72</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">70</span>
+<span class="normal">71</span>
+<span class="normal">72</span>
 <span class="normal">73</span>
 <span class="normal">74</span>
 <span class="normal">75</span>
@@ -41036,9 +41034,7 @@ This is the setup script for the instance image.</p>
 <span class="normal">87</span>
 <span class="normal">88</span>
 <span class="normal">89</span>
-<span class="normal">90</span>
-<span class="normal">91</span>
-<span class="normal">92</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_repo_script_list_common</span><span class="p">(</span>
+<span class="normal">90</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_repo_script_list_common</span><span class="p">(</span>
     <span class="n">specs</span><span class="p">,</span> <span class="n">repo</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">env_name</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
@@ -41084,7 +41080,9 @@ This is the setup script for the environment image.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 95</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 93</span>
+<span class="normal"> 94</span>
+<span class="normal"> 95</span>
 <span class="normal"> 96</span>
 <span class="normal"> 97</span>
 <span class="normal"> 98</span>
@@ -41093,9 +41091,7 @@ This is the setup script for the environment image.</p>
 <span class="normal">101</span>
 <span class="normal">102</span>
 <span class="normal">103</span>
-<span class="normal">104</span>
-<span class="normal">105</span>
-<span class="normal">106</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="normal">104</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Creates the list of commands to set up the environment for testing.</span>
 <span class="sd">    This is the setup script for the environment image.</span>
@@ -41131,7 +41127,9 @@ This is the setup script for the environment image.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">109</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">107</span>
+<span class="normal">108</span>
+<span class="normal">109</span>
 <span class="normal">110</span>
 <span class="normal">111</span>
 <span class="normal">112</span>
@@ -41167,9 +41165,7 @@ This is the setup script for the environment image.</p>
 <span class="normal">142</span>
 <span class="normal">143</span>
 <span class="normal">144</span>
-<span class="normal">145</span>
-<span class="normal">146</span>
-<span class="normal">147</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
+<span class="normal">145</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
     <span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">test_patch</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
