@@ -218,6 +218,7 @@ def make_test_spec(
         from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
         _repo_specs = SPECS_RUSTBENCH_GENERIC
     specs = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
+
     docker_specs = specs.get("docker_specs", {})
 
     repo_script_list = make_repo_script_list(

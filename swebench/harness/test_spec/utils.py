@@ -1,6 +1,11 @@
+import ast
+import json
+import shlex
+
 from swebench.harness.constants import (
     END_TEST_OUTPUT,
     MAP_REPO_VERSION_TO_SPECS,
+    MAP_REPO_TO_EXT,
     START_TEST_OUTPUT,
 )
 from swebench.harness.utils import get_modified_files
@@ -16,9 +21,49 @@ def get_test_cmds(instance) -> list:
         from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
         _repo_specs = SPECS_RUSTBENCH_GENERIC
     version = instance.get("version", None)
-    spec = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
+    if instance_suffix in _repo_specs:
+        spec = _repo_specs[instance_suffix]
+    elif version in _repo_specs:
+        spec = _repo_specs[version]
+    else:
+        spec = _repo_specs[None]
     test_cmd = spec["test_cmd"]
     return [test_cmd] if isinstance(test_cmd, str) else test_cmd
+
+
+def _coerce_test_list(raw: list | str | None) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [x for x in raw if isinstance(x, str) and x]
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            try:
+                parsed = ast.literal_eval(raw)
+            except Exception:
+                return []
+        if isinstance(parsed, list):
+            return [x for x in parsed if isinstance(x, str) and x]
+    return []
+
+
+def _build_strict_test_cmds(instance, base_cmd: str) -> list[str]:
+    tests = []
+    tests.extend(_coerce_test_list(instance.get("FAIL_TO_PASS")))
+    tests.extend(_coerce_test_list(instance.get("PASS_TO_PASS")))
+    seen = set()
+    unique_tests = []
+    for test_name in tests:
+        if test_name not in seen:
+            seen.add(test_name)
+            unique_tests.append(test_name)
+
+    if not unique_tests:
+        return [base_cmd]
+
+    return [f"{base_cmd} {shlex.quote(test_name)}" for test_name in unique_tests]
 
 
 # MARK: Script Creation Functions
@@ -81,6 +126,8 @@ def make_eval_script_list_common(
 
     apply_test_patch_command = f"git apply --verbose --reject - <<'{HEREDOC_DELIMITER}'\n{test_patch}\n{HEREDOC_DELIMITER}"
     test_commands = get_test_cmds(instance)
+
+    test_commands = _build_strict_test_cmds(instance, test_commands[-1])
     eval_commands = [
         f"cd {repo_directory}",
         f"git config --global --add safe.directory {repo_directory}",  # for nonroot user

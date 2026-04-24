@@ -342,6 +342,12 @@ NUSHELL_SPECS = {
         "build": ["cargo build"],
         "test_cmd": ["cargo test -p nu-command --no-fail-fast ls::"],
     },
+    "10405": {
+        "docker_specs": {"rust_version": "1.79"},
+        "install": ["cargo test --no-run parsing::"],
+        "build": ["cargo build"],
+        "test_cmd": ["cargo test --no-fail-fast parsing::"],
+    },
     None: {
         "docker_specs": {"rust_version": "1.79"},
         "install": ["cargo test --no-run"],
