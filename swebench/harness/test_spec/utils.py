@@ -10,7 +10,13 @@ from swebench.harness.utils import get_modified_files
 
 
 def get_test_cmds(instance) -> list:
-    _repo_specs = MAP_REPO_VERSION_TO_SPECS[instance["repo"]]
+    # Defensive lookup: see comment in test_spec.make_test_spec. Rust-sb rows
+    # can reference repos not individually mapped; fall back to the generic
+    # rustbench spec when so.
+    _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(instance["repo"])
+    if _repo_specs is None:
+        from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
+        _repo_specs = SPECS_RUSTBENCH_GENERIC
     version = instance.get("version", None)
     spec = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
     test_cmd = spec["test_cmd"]

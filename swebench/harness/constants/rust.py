@@ -682,6 +682,29 @@ SPECS_ICU4X = {
 }
 
 # ===========================================================================
+# Generic fallback for Rust-SWE-Bench (user2f86/rustbench) repos that aren't
+# individually tuned above.
+#
+# Rationale:
+#  * Rustbench rows carry a project semver in `version` (e.g. "0.6"), not a
+#    pull number, so they'll miss any version-keyed spec and fall back to
+#    MAP_REPO_VERSION_TO_SPECS[repo][None]. Every rustbench repo therefore
+#    needs at least a None entry.
+#  * rust_version must be recent enough for current transitive crates.io
+#    deps: time-macros 0.2.27 requires edition2024 (rustc 1.85+) and
+#    time 0.3.47 requires rustc 1.88+. Pin to 1.88 until those float again.
+#  * The Cargo.lock files shipped in rustbench base commits predate 1.88, so
+#    we deliberately do NOT pass --locked: cargo needs to refresh the lock.
+# ===========================================================================
+SPECS_RUSTBENCH_GENERIC = {
+    None: {
+        "docker_specs": {"rust_version": "1.88"},
+        "install": ["cargo test --workspace --all-targets --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test --workspace --all-targets --no-fail-fast"],
+    }
+}
+
+# ===========================================================================
 # Aggregate mappings
 # ===========================================================================
 
@@ -714,6 +737,42 @@ MAP_REPO_VERSION_TO_SPECS_RUST = {
     # Additional custom repos
     "aptos-labs/aptos-core": SPECS_APTOS,
     "unicode-org/icu4x": SPECS_ICU4X,
+    # ----------------------------------------------------------------
+    # Rust-SWE-Bench (user2f86/rustbench) repos without hand-tuned specs.
+    # Point each at SPECS_RUSTBENCH_GENERIC so the None-fallback in
+    # test_spec.py / test_spec/utils.py resolves correctly. Override any
+    # single entry below with a dedicated SPECS_FOO dict when you need
+    # repo-specific tuning.
+    # Also: rustbench uses the upstream BurntSushi casing, not the
+    # lowercased alias; add an alias to SPECS_RIPGREP.
+    # ----------------------------------------------------------------
+    "BurntSushi/ripgrep": SPECS_RIPGREP,
+    "ast-grep/ast-grep": SPECS_RUSTBENCH_GENERIC,
+    "async-graphql/async-graphql": SPECS_RUSTBENCH_GENERIC,
+    "axodotdev/cargo-dist": SPECS_RUSTBENCH_GENERIC,
+    "aya-rs/aya": SPECS_RUSTBENCH_GENERIC,
+    "bevyengine/bevy": SPECS_RUSTBENCH_GENERIC,
+    "bincode-org/bincode": SPECS_RUSTBENCH_GENERIC,
+    "biomejs/biome": SPECS_RUSTBENCH_GENERIC,
+    "boa-dev/boa": SPECS_RUSTBENCH_GENERIC,
+    "cargo-generate/cargo-generate": SPECS_RUSTBENCH_GENERIC,
+    "chronotope/chrono": SPECS_RUSTBENCH_GENERIC,
+    "dtolnay/async-trait": SPECS_RUSTBENCH_GENERIC,
+    "google/autocxx": SPECS_RUSTBENCH_GENERIC,
+    "imsnif/bandwhich": SPECS_RUSTBENCH_GENERIC,
+    "killercup/cargo-edit": SPECS_RUSTBENCH_GENERIC,
+    "mozilla/cbindgen": SPECS_RUSTBENCH_GENERIC,
+    "rcoh/angle-grinder": SPECS_RUSTBENCH_GENERIC,
+    "rinja-rs/askama": SPECS_RUSTBENCH_GENERIC,
+    "rust-fuzz/cargo-fuzz": SPECS_RUSTBENCH_GENERIC,
+    "rust-lang/cc-rs": SPECS_RUSTBENCH_GENERIC,
+    "rust-lang/chalk": SPECS_RUSTBENCH_GENERIC,
+    "sagiegurari/cargo-make": SPECS_RUSTBENCH_GENERIC,
+    "sharkdp/fd": SPECS_RUSTBENCH_GENERIC,
+    "starkware-libs/cairo": SPECS_RUSTBENCH_GENERIC,
+    "tokio-rs/bytes": SPECS_RUSTBENCH_GENERIC,
+    "tokio-rs/tracing": SPECS_RUSTBENCH_GENERIC,
+    "tracel-ai/burn": SPECS_RUSTBENCH_GENERIC,
 }
 
 # Constants - Repository Specific Installation Instructions

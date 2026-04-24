@@ -211,7 +211,13 @@ def make_test_spec(
 
     env_name = "testbed"
     repo_directory = f"/{env_name}"
-    _repo_specs = MAP_REPO_VERSION_TO_SPECS[repo]
+    # Defensive lookup: rust-sb rows occasionally reference repos not
+    # individually mapped in constants/rust.py. If the repo is absent,
+    # fall back to SPECS_RUSTBENCH_GENERIC so we don't KeyError.
+    _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
+    if _repo_specs is None:
+        from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
+        _repo_specs = SPECS_RUSTBENCH_GENERIC
     specs = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
     docker_specs = specs.get("docker_specs", {})
 
