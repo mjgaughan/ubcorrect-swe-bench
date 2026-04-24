@@ -52,7 +52,13 @@ def get_logs_eval(test_spec: TestSpec, log_fp: str) -> tuple[dict[str, str], boo
     version = test_spec.version
     log_parser = MAP_REPO_TO_PARSER[repo]
     repo_specs = MAP_REPO_VERSION_TO_SPECS[repo]
-    specs = repo_specs[version] if version in repo_specs else repo_specs[None]
+    instance_suffix = test_spec.instance_id.rsplit("-", 1)[-1] if "-" in test_spec.instance_id else None
+    if instance_suffix in repo_specs:
+        specs = repo_specs[instance_suffix]
+    elif version in repo_specs:
+        specs = repo_specs[version]
+    else:
+        specs = repo_specs[None]
     test_cmd = specs["test_cmd"]
     if isinstance(test_cmd, list):
         test_cmd = test_cmd[-1]

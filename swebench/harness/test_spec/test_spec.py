@@ -212,7 +212,13 @@ def make_test_spec(
     env_name = "testbed"
     repo_directory = f"/{env_name}"
     _repo_specs = MAP_REPO_VERSION_TO_SPECS[repo]
-    specs = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
+    instance_suffix = instance_id.rsplit("-", 1)[-1] if "-" in instance_id else None
+    if instance_suffix in _repo_specs:
+        specs = _repo_specs[instance_suffix]
+    elif version in _repo_specs:
+        specs = _repo_specs[version]
+    else:
+        specs = _repo_specs[None]
     docker_specs = specs.get("docker_specs", {})
 
     repo_script_list = make_repo_script_list(
