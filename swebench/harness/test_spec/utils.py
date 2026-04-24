@@ -15,9 +15,11 @@ from swebench.harness.utils import get_modified_files
 
 
 def get_test_cmds(instance) -> list:
-    _repo_specs = MAP_REPO_VERSION_TO_SPECS[instance["repo"]]
-    instance_id = instance.get("instance_id", "")
-    instance_suffix = instance_id.rsplit("-", 1)[-1] if "-" in instance_id else None
+    # Same fallback as make_test_spec for unmapped rustbench repos.
+    _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(instance["repo"])
+    if _repo_specs is None:
+        from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
+        _repo_specs = SPECS_RUSTBENCH_GENERIC
     version = instance.get("version", None)
     if instance_suffix in _repo_specs:
         spec = _repo_specs[instance_suffix]

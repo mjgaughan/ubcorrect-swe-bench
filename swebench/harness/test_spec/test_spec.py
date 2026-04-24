@@ -211,14 +211,14 @@ def make_test_spec(
 
     env_name = "testbed"
     repo_directory = f"/{env_name}"
-    _repo_specs = MAP_REPO_VERSION_TO_SPECS[repo]
-    instance_suffix = instance_id.rsplit("-", 1)[-1] if "-" in instance_id else None
-    if instance_suffix in _repo_specs:
-        specs = _repo_specs[instance_suffix]
-    elif version in _repo_specs:
-        specs = _repo_specs[version]
-    else:
-        specs = _repo_specs[None]
+    # Fall back to the generic rustbench spec if the repo isn't mapped, so
+    # we don't crash on rust-sb rows that reference unlisted repos.
+    _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
+    if _repo_specs is None:
+        from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
+        _repo_specs = SPECS_RUSTBENCH_GENERIC
+    specs = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
+
     docker_specs = specs.get("docker_specs", {})
 
     repo_script_list = make_repo_script_list(
