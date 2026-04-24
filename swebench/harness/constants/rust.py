@@ -681,6 +681,18 @@ SPECS_ICU4X = {
     }
 }
 
+# Generic None-fallback for rustbench repos without per-repo tuning.
+# 1.88 is needed because current transitive deps (time-macros 0.2.27 needs
+# edition2024 = rustc 1.85+; time 0.3.47 needs 1.88+) won't compile on older.
+# Skipping --locked because rustbench's Cargo.lock files are too old for 1.88.
+SPECS_RUSTBENCH_GENERIC = {
+    None: {
+        "docker_specs": {"rust_version": "1.88"},
+        "install": ["cargo test --workspace --all-targets --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test --workspace --all-targets --no-fail-fast"],
+    }
+}
+
 # ===========================================================================
 # Aggregate mappings
 # ===========================================================================
@@ -714,6 +726,36 @@ MAP_REPO_VERSION_TO_SPECS_RUST = {
     # Additional custom repos
     "aptos-labs/aptos-core": SPECS_APTOS,
     "unicode-org/icu4x": SPECS_ICU4X,
+    # Rustbench repos that don't have per-repo specs yet — point at the
+    # generic fallback. Replace with a dedicated SPECS_* dict when needed.
+    # BurntSushi/ripgrep alias because rustbench uses the upstream casing.
+    "BurntSushi/ripgrep": SPECS_RIPGREP,
+    "ast-grep/ast-grep": SPECS_RUSTBENCH_GENERIC,
+    "async-graphql/async-graphql": SPECS_RUSTBENCH_GENERIC,
+    "axodotdev/cargo-dist": SPECS_RUSTBENCH_GENERIC,
+    "aya-rs/aya": SPECS_RUSTBENCH_GENERIC,
+    "bevyengine/bevy": SPECS_RUSTBENCH_GENERIC,
+    "bincode-org/bincode": SPECS_RUSTBENCH_GENERIC,
+    "biomejs/biome": SPECS_RUSTBENCH_GENERIC,
+    "boa-dev/boa": SPECS_RUSTBENCH_GENERIC,
+    "cargo-generate/cargo-generate": SPECS_RUSTBENCH_GENERIC,
+    "chronotope/chrono": SPECS_RUSTBENCH_GENERIC,
+    "dtolnay/async-trait": SPECS_RUSTBENCH_GENERIC,
+    "google/autocxx": SPECS_RUSTBENCH_GENERIC,
+    "imsnif/bandwhich": SPECS_RUSTBENCH_GENERIC,
+    "killercup/cargo-edit": SPECS_RUSTBENCH_GENERIC,
+    "mozilla/cbindgen": SPECS_RUSTBENCH_GENERIC,
+    "rcoh/angle-grinder": SPECS_RUSTBENCH_GENERIC,
+    "rinja-rs/askama": SPECS_RUSTBENCH_GENERIC,
+    "rust-fuzz/cargo-fuzz": SPECS_RUSTBENCH_GENERIC,
+    "rust-lang/cc-rs": SPECS_RUSTBENCH_GENERIC,
+    "rust-lang/chalk": SPECS_RUSTBENCH_GENERIC,
+    "sagiegurari/cargo-make": SPECS_RUSTBENCH_GENERIC,
+    "sharkdp/fd": SPECS_RUSTBENCH_GENERIC,
+    "starkware-libs/cairo": SPECS_RUSTBENCH_GENERIC,
+    "tokio-rs/bytes": SPECS_RUSTBENCH_GENERIC,
+    "tokio-rs/tracing": SPECS_RUSTBENCH_GENERIC,
+    "tracel-ai/burn": SPECS_RUSTBENCH_GENERIC,
 }
 
 # Constants - Repository Specific Installation Instructions
