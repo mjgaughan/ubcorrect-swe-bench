@@ -1,5 +1,6 @@
 import ast
 import json
+import re
 import shlex
 
 from swebench.harness.constants import (
@@ -9,6 +10,12 @@ from swebench.harness.constants import (
     START_TEST_OUTPUT,
 )
 from swebench.harness.utils import get_modified_files
+
+
+# matches cargo's doctest output format, e.g.
+#   "src/lib.rs - foo::Bar (line 33) - compile"
+#   "src/lib.rs - (line 33) - compile"
+_DOCTEST_NAME_RE = re.compile(r"\s-\s.*\(line\s+\d+\)\s*-\s")
 
 
 # MARK: Test Command Creation Functions
@@ -48,20 +55,58 @@ def _coerce_test_list(raw: list | str | None) -> list[str]:
 
 
 def _build_strict_test_cmds(instance, base_cmd: str) -> list[str]:
-    tests = []
-    tests.extend(_coerce_test_list(instance.get("FAIL_TO_PASS")))
-    tests.extend(_coerce_test_list(instance.get("PASS_TO_PASS")))
-    seen = set()
-    unique_tests = []
-    for test_name in tests:
-        if test_name not in seen:
-            seen.add(test_name)
-            unique_tests.append(test_name)
+    """Build cargo test command(s) that target only the F2P / P2P tests.
 
-    if not unique_tests:
+    Constraints we have to handle:
+      * cargo's filter is a *substring* match against libtest's test names.
+        For an integration test in tests/foo.rs, the libtest name is just
+        the function name (e.g. `relocate_enum64`), without the `tests::foo::`
+        prefix that swe-bench's F2P/P2P lists use. So we filter on the last
+        `::` segment to make integration tests matchable.
+      * cargo's `--all-targets` excludes doctests, and `cargo test --doc`
+        does not accept name filters. F2P entries that look like doctests
+        (e.g. "src/lib.rs - foo::Bar (line 33) - compile") therefore have
+        to be run via a separate `cargo test --doc` invocation that runs
+        all doctests in the workspace.
+      * Running one cargo invocation per test name is *extremely* slow at
+        rust-sb's scale (200+ tests in some instances). Pack all name
+        filters into a single invocation; libtest treats multiple filters
+        as OR.
+    """
+    raw = []
+    raw.extend(_coerce_test_list(instance.get("FAIL_TO_PASS")))
+    raw.extend(_coerce_test_list(instance.get("PASS_TO_PASS")))
+
+    if not raw:
         return [base_cmd]
 
-    return [f"{base_cmd} {shlex.quote(test_name)}" for test_name in unique_tests]
+    has_doctests = any(_DOCTEST_NAME_RE.search(t) for t in raw)
+    regular = [t for t in raw if not _DOCTEST_NAME_RE.search(t)]
+
+    # Use the last `::` segment so integration-test names with a
+    # `tests::file::` prefix still match libtest's actual names.
+    filters: list[str] = []
+    seen: set[str] = set()
+    for t in regular:
+        last_seg = t.rsplit("::", 1)[-1]
+        if last_seg and last_seg not in seen:
+            seen.add(last_seg)
+            filters.append(last_seg)
+
+    cmds: list[str] = []
+    if filters:
+        joined = " ".join(shlex.quote(f) for f in filters)
+        # `--` separates cargo args from libtest filters; required so that
+        # filters starting with `-` aren't mis-parsed as flags.
+        cmds.append(f"{base_cmd} -- {joined}")
+
+    if has_doctests:
+        # `cargo test --doc` runs doctests for the workspace. It cannot be
+        # combined with --all-targets / --tests, so we issue it as a
+        # standalone invocation.
+        cmds.append("cargo test --doc --workspace --no-fail-fast")
+
+    return cmds or [base_cmd]
 
 
 # MARK: Script Creation Functions
