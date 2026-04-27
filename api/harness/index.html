@@ -17176,7 +17176,7 @@
   </span>
 
 </h5>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">SPECS_APTOS</span> <span class="o">=</span> <span class="p">{</span><span class="kc">None</span><span class="p">:</span> <span class="p">{</span><span class="s1">'docker_specs'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'rust_version'</span><span class="p">:</span> <span class="s1">'1.93.1'</span><span class="p">},</span> <span class="s1">'test_cmd'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'cargo test --no-fail-fast'</span><span class="p">]}}</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">SPECS_APTOS</span> <span class="o">=</span> <span class="p">{</span><span class="kc">None</span><span class="p">:</span> <span class="p">{</span><span class="s1">'docker_specs'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'rust_version'</span><span class="p">:</span> <span class="s1">'1.93.1'</span><span class="p">},</span> <span class="s1">'pre_install'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'apt-get update &amp;&amp; apt-get install -y libudev-dev'</span><span class="p">,</span> <span class="s1">'apt-get install -y libdw-dev clang libclang-dev llvm-dev'</span><span class="p">],</span> <span class="s1">'test_cmd'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'cargo test --no-fail-fast --workspace'</span><span class="p">]}}</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -23593,7 +23593,7 @@ passing tests.</p>
   </span>
 
 </h6>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">SPECS_APTOS</span> <span class="o">=</span> <span class="p">{</span><span class="kc">None</span><span class="p">:</span> <span class="p">{</span><span class="s1">'docker_specs'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'rust_version'</span><span class="p">:</span> <span class="s1">'1.93.1'</span><span class="p">},</span> <span class="s1">'test_cmd'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'cargo test --no-fail-fast'</span><span class="p">]}}</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">SPECS_APTOS</span> <span class="o">=</span> <span class="p">{</span><span class="kc">None</span><span class="p">:</span> <span class="p">{</span><span class="s1">'docker_specs'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'rust_version'</span><span class="p">:</span> <span class="s1">'1.93.1'</span><span class="p">},</span> <span class="s1">'pre_install'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'apt-get update &amp;&amp; apt-get install -y libudev-dev'</span><span class="p">,</span> <span class="s1">'apt-get install -y libdw-dev clang libclang-dev llvm-dev'</span><span class="p">],</span> <span class="s1">'test_cmd'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'cargo test --no-fail-fast --workspace'</span><span class="p">]}}</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
