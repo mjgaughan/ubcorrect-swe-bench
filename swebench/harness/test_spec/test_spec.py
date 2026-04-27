@@ -186,6 +186,7 @@ def make_test_spec(
     assert env_image_tag is not None, "env_image_tag cannot be None"
     assert instance_image_tag is not None, "instance_image_tag cannot be None"
     instance_id = instance[KEY_INSTANCE_ID]
+    instance_suffix = instance_id.rsplit("-", 1)[-1] if "-" in instance_id else None
     repo = instance["repo"]
     version = instance.get("version")
     base_commit = instance["base_commit"]
@@ -217,7 +218,12 @@ def make_test_spec(
     if _repo_specs is None:
         from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
         _repo_specs = SPECS_RUSTBENCH_GENERIC
-    specs = _repo_specs[version] if version in _repo_specs else _repo_specs[None]
+    if version in _repo_specs:
+        specs = _repo_specs[version]
+    elif instance_suffix in _repo_specs:
+        specs = _repo_specs[instance_suffix]
+    else:
+        specs = _repo_specs[None]
 
     docker_specs = specs.get("docker_specs", {})
 

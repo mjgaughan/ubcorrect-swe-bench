@@ -28,8 +28,12 @@ def get_test_cmds(instance) -> list:
         from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
         _repo_specs = SPECS_RUSTBENCH_GENERIC
     version = instance.get("version", None)
+    instance_id = instance.get("instance_id", "")
+    instance_suffix = instance_id.rsplit("-", 1)[-1] if "-" in instance_id else None
     if version in _repo_specs:
         spec = _repo_specs[version]
+    elif instance_suffix in _repo_specs:
+        spec = _repo_specs[instance_suffix]
     else:
         spec = _repo_specs[None]
     test_cmd = spec["test_cmd"]
@@ -83,15 +87,20 @@ def _build_strict_test_cmds(instance, base_cmd: str) -> list[str]:
     has_doctests = any(_DOCTEST_NAME_RE.search(t) for t in raw)
     regular = [t for t in raw if not _DOCTEST_NAME_RE.search(t)]
 
-    # Use the last `::` segment so integration-test names with a
-    # `tests::file::` prefix still match libtest's actual names.
+    # Use the full name for precision. Integration tests are stored with a
+    # `tests::file::` prefix but libtest reports just the last segment, so
+    # also add that as a fallback for those cases.
     filters: list[str] = []
     seen: set[str] = set()
     for t in regular:
-        last_seg = t.rsplit("::", 1)[-1]
-        if last_seg and last_seg not in seen:
-            seen.add(last_seg)
-            filters.append(last_seg)
+        if t not in seen:
+            seen.add(t)
+            filters.append(t)
+        if t.startswith("tests::"):
+            last_seg = t.rsplit("::", 1)[-1]
+            if last_seg and last_seg not in seen:
+                seen.add(last_seg)
+                filters.append(last_seg)
 
     cmds: list[str] = []
     if filters:
