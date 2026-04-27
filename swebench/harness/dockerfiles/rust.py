@@ -8,6 +8,7 @@ ENV TZ=Etc/UTC
 RUN apt update && apt install -y \
 wget \
 git \
+lld \
 build-essential \
 && rm -rf /var/lib/apt/lists/*
 

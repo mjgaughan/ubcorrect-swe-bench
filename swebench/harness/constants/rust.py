@@ -671,10 +671,17 @@ SPECS_CLAP = {
 # ===========================================================================
 
 # Toolchain version from aptos-labs/aptos-core rust-toolchain.toml
+# TODO: huge storage burden on this repo
 SPECS_APTOS = {
     None: {
         "docker_specs": {"rust_version": "1.93.1"},
-        "test_cmd": ["cargo test --no-fail-fast"],
+        "pre_install": [
+            # hidapi v1.5.0 (transitive dep) requires libudev at build time
+            "apt-get update && apt-get install -y libudev-dev",
+            #aptos requires some system libraries
+            "apt-get install -y libdw-dev clang libclang-dev llvm-dev",
+        ],
+        "test_cmd": ["cargo test --no-fail-fast --workspace"],
     }
 }
 
