@@ -1,6 +1,7 @@
 import hashlib
 import json
 import ast
+import re
 
 from dataclasses import dataclass
 from typing import Any, Optional, Union, cast
@@ -195,17 +196,31 @@ def make_test_spec(
     test_patch = instance["test_patch"]
 
     def _from_json_or_obj(key: str) -> Any:
-        """If key points to string, load with json"""
+        """If key points to string, load as JSON / Python literal / numpy repr."""
         if key not in instance:
             # If P2P, F2P keys not found, it's a validation instance
             return []
-        if isinstance(instance[key], str):
-            # Swe-bench ++ test arrays are formatted as Python lists, so we must parse differently
+        val = instance[key]
+        if not isinstance(val, str):
+            return val
+        # Detect numpy array repr ("['a'\n 'b'\n 'c']" — quoted strings
+        # separated by whitespace, no commas). ast.literal_eval would
+        # silently *concatenate* the adjacent string literals (Python's
+        # implicit string-literal-adjacency rule), producing a single
+        # smushed entry, so handle it before falling through to the
+        # strict parsers.
+        if re.search(r"['\"]\s+['\"]", val):
+            matches = re.findall(
+                r"'([^'\\]*(?:\\.[^'\\]*)*)'|\"([^\"\\]*(?:\\.[^\"\\]*)*)\"", val
+            )
+            return [a or b for a, b in matches if (a or b)]
+        # Swe-bench ++ stores test arrays as Python list literals.
+        for parser in (json.loads, ast.literal_eval):
             try:
-                return json.loads(instance[key])
-            except json.JSONDecodeError:
-                return ast.literal_eval(instance[key])
-        return instance[key]
+                return parser(val)
+            except Exception:
+                continue
+        return []
 
     pass_to_pass = _from_json_or_obj("PASS_TO_PASS")
     fail_to_pass = _from_json_or_obj("FAIL_TO_PASS")

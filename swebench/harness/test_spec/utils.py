@@ -45,14 +45,22 @@ def _coerce_test_list(raw: list | str | None) -> list[str]:
         return []
     if isinstance(raw, list):
         return [x for x in raw if isinstance(x, str) and x]
-    if isinstance(raw, str):
+    if not isinstance(raw, str):
+        return []
+    # Numpy array repr ("['a'\n 'b']" — quoted strings separated by
+    # whitespace, no commas). ast.literal_eval would silently concatenate
+    # the adjacent strings via Python's literal-adjacency rule and produce
+    # a single smushed entry, so handle this up front.
+    if re.search(r"['\"]\s+['\"]", raw):
+        matches = re.findall(
+            r"'([^'\\]*(?:\\.[^'\\]*)*)'|\"([^\"\\]*(?:\\.[^\"\\]*)*)\"", raw
+        )
+        return [a or b for a, b in matches if (a or b)]
+    for parser in (json.loads, ast.literal_eval):
         try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError:
-            try:
-                parsed = ast.literal_eval(raw)
-            except Exception:
-                return []
+            parsed = parser(raw)
+        except Exception:
+            continue
         if isinstance(parsed, list):
             return [x for x in parsed if isinstance(x, str) and x]
     return []
