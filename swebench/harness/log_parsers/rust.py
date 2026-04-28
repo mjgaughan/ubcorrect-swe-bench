@@ -13,10 +13,10 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
     """
     test_status_map = {}
 
-    passed_re = re.compile(r"^test (\S+) \.\.\. ok$")
-    failed_re = re.compile(r"^test (\S+) \.\.\. (error|failed|FAILED)$")
-    panic_re = re.compile(r"^test (\S+) \.\.\.An uncaught panic occurred:")
-    skip_re = re.compile(r"^test (\S+) \.\.\. ignored$")
+    passed_re = re.compile(r"^test (.+) \.\.\. ok$")
+    failed_re = re.compile(r"^test (.+) \.\.\. (error|failed|FAILED)$")
+    panic_re = re.compile(r"^test (.+) \.\.\.An uncaught panic occurred:")
+    skip_re = re.compile(r"^test (.+) \.\.\. ignored$")
 
     for line in log.split("\n"):
         line = line.strip()
@@ -108,6 +108,7 @@ MAP_REPO_TO_PARSER_RUST = {
     "hyperium/hyper": parse_log_cargo,
     "denoland/deno": parse_log_cargo,
     "clap-rs/clap": parse_log_clap,
+    "async-graphql/async-graphql": parse_log_cargo,
     # Additional custom repos
     "aptos-labs/aptos-core": parse_log_cargo,
     "unicode-org/icu4x": parse_log_cargo,

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from swebench.harness.constants import rustsb_constants
+
 
 def _write_cargo_lock_script(filename: str) -> list[str]:
     """Generate pre_install commands to write Cargo.lock from fixtures."""
@@ -11,6 +13,60 @@ def _write_cargo_lock_script(filename: str) -> list[str]:
 
 
 _TEST_CARGO = "cargo test --no-fail-fast --all-features"
+
+
+def _coerce_rustsb_list(value: list | str | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str) and item]
+    if isinstance(value, str):
+        return [value] if value else []
+    return []
+
+
+def _adapt_rustsb_spec(raw_spec: dict) -> dict:
+    adapted: dict[str, object] = {}
+    rustc = raw_spec.get("rustc")
+    if rustc:
+        adapted["docker_specs"] = {"rust_version": rustc}
+
+    pre_install: list[str] = []
+    env_exports: list[str] = []
+    for cmd in _coerce_rustsb_list(raw_spec.get("env_setup")):
+        if cmd.lstrip().startswith("export "):
+            env_exports.append(cmd.strip())
+        else:
+            pre_install.append(cmd)
+    pre_install.extend(_coerce_rustsb_list(raw_spec.get("pre_install")))
+    if pre_install:
+        adapted["pre_install"] = pre_install
+
+    for key in ("install", "build"):
+        if key in raw_spec:
+            items = _coerce_rustsb_list(raw_spec.get(key))
+            if items:
+                adapted[key] = items
+
+    test_cmd = raw_spec.get("test_cmd")
+    if test_cmd is None:
+        test_cmd = _TEST_CARGO
+    if env_exports:
+        exports = " && ".join(env_exports)
+        if isinstance(test_cmd, list):
+            test_cmd = [f"{exports} && {cmd}" for cmd in test_cmd]
+        elif isinstance(test_cmd, str):
+            test_cmd = f"{exports} && {test_cmd}"
+    adapted["test_cmd"] = (
+        test_cmd
+        if isinstance(test_cmd, list)
+        else [test_cmd]
+    )
+    return adapted
+
+
+def _adapt_rustsb_specs(raw_specs: dict[str, dict]) -> dict[str, dict]:
+    return {version: _adapt_rustsb_spec(spec) for version, spec in raw_specs.items()}
 
 # ===========================================================================
 # Original rscore-swe-bench specs (instance-id keyed)
@@ -706,6 +762,26 @@ SPECS_RUSTBENCH_GENERIC = {
     }
 }
 
+# async-graphql rustbench instances: avoid building the actix-web integration
+# crate, which can fail to compile due to missing ws feature on actix-http.
+SPECS_ASYNC_GRAPHQL = {
+    "1559": {
+        "docker_specs": {"rust_version": "1.88"},
+        "install": [
+            "cargo test -p async-graphql --no-default-features --features "
+            "'dynamic-schema,tempfile,graphiql,playground,altair,dataloader,apollo_persisted_queries,"
+            "apollo_tracing,bson,chrono,chrono-duration,chrono-tz,iso8601,log,time,uuid,string_number,"
+            "email-validator,password-strength-validator,url,tokio' --no-run --no-fail-fast"
+        ],
+        "test_cmd": [
+            "cargo test -p async-graphql --no-default-features --features "
+            "'dynamic-schema,tempfile,graphiql,playground,altair,dataloader,apollo_persisted_queries,"
+            "apollo_tracing,bson,chrono,chrono-duration,chrono-tz,iso8601,log,time,uuid,string_number,"
+            "email-validator,password-strength-validator,url,tokio' --no-fail-fast"
+        ],
+    }
+}
+
 # uutils/coreutils-8478 (one of the three plus-plus rust instances we run).
 # coreutils is a cargo workspace; test the whole workspace so feature-gated
 # crates are exercised. rustc 1.85 covers the toolchain needed by current
@@ -791,57 +867,29 @@ SWE_BENCH_PLUS_PLUS_SPECS: dict[str, dict] = {
 #   the other rust-sb PRs (10395, 11169, 13357) and PR 12901 fall back to
 #   the None entry of NUSHELL_SPECS.
 RUST_SWE_BENCH_SPECS: dict[str, dict] = {
-    # Pull-number-keyed specs from the upstream rust-swe-bench harness.
-    "serde-rs/serde": SPECS_SERDE,
-    "dtolnay/proc-macro2": SPECS_PROC_MACRO2,
-    "bitflags/bitflags": SPECS_BITFLAGS,
-    "apache/arrow-rs": SPECS_ARROW,
-    "fermyon/spin": SPECS_SPIN,
-    "GuillaumeGomez/sysinfo": SPECS_SYSINFO,
-    "rust-lang/regex": SPECS_REGEX,
-    "dtolnay/syn": SPECS_SYN,
-    "rayon-rs/rayon": SPECS_RAYON,
-    "indexmap-rs/indexmap": SPECS_INDEXMAP,
-    "crossbeam-rs/crossbeam": SPECS_CROSSBEAM,
-    "rust-random/rand": SPECS_RAND,
-    "rust-lang/log": SPECS_LOG,
-    "hyperium/hyper": SPECS_HYPER,
-    "denoland/deno": SPECS_DENO,
-    "clap-rs/clap": SPECS_CLAP,
-    # tokio-rs/axum: inherits the PR-keyed entries via the rscore dict;
-    # add a None fallback so unpinned rust-sb versions land somewhere.
-    "tokio-rs/axum": {None: SPECS_RUSTBENCH_GENERIC[None]},
-    # rustbench uses the upstream casing for ripgrep — alias to SPECS_RIPGREP.
-    "BurntSushi/ripgrep": SPECS_RIPGREP,
-    # Repos with only the generic fallback so far. Replace with a dedicated
-    # SPECS_* dict when per-repo tuning is required.
-    "ast-grep/ast-grep": SPECS_RUSTBENCH_GENERIC,
-    "async-graphql/async-graphql": SPECS_RUSTBENCH_GENERIC,
-    "axodotdev/cargo-dist": SPECS_RUSTBENCH_GENERIC,
-    "aya-rs/aya": SPECS_RUSTBENCH_GENERIC,
-    "bevyengine/bevy": SPECS_RUSTBENCH_GENERIC,
-    "bincode-org/bincode": SPECS_RUSTBENCH_GENERIC,
-    "biomejs/biome": SPECS_RUSTBENCH_GENERIC,
-    "boa-dev/boa": SPECS_RUSTBENCH_GENERIC,
-    "cargo-generate/cargo-generate": SPECS_RUSTBENCH_GENERIC,
-    "chronotope/chrono": SPECS_RUSTBENCH_GENERIC,
-    "dtolnay/async-trait": SPECS_RUSTBENCH_GENERIC,
-    "google/autocxx": SPECS_RUSTBENCH_GENERIC,
-    "imsnif/bandwhich": SPECS_RUSTBENCH_GENERIC,
-    "killercup/cargo-edit": SPECS_RUSTBENCH_GENERIC,
-    "mozilla/cbindgen": SPECS_RUSTBENCH_GENERIC,
-    "rcoh/angle-grinder": SPECS_RUSTBENCH_GENERIC,
-    "rinja-rs/askama": SPECS_RUSTBENCH_GENERIC,
-    "rust-fuzz/cargo-fuzz": SPECS_RUSTBENCH_GENERIC,
-    "rust-lang/cc-rs": SPECS_RUSTBENCH_GENERIC,
-    "rust-lang/chalk": SPECS_RUSTBENCH_GENERIC,
-    "sagiegurari/cargo-make": SPECS_RUSTBENCH_GENERIC,
-    "sharkdp/fd": SPECS_RUSTBENCH_GENERIC,
-    "starkware-libs/cairo": SPECS_RUSTBENCH_GENERIC,
-    "tokio-rs/bytes": SPECS_RUSTBENCH_GENERIC,
-    "tokio-rs/tracing": SPECS_RUSTBENCH_GENERIC,
-    "tracel-ai/burn": SPECS_RUSTBENCH_GENERIC,
+    "serde-rs/serde": _adapt_rustsb_specs(rustsb_constants.SPECS_SERDE),
+    "dtolnay/proc-macro2": _adapt_rustsb_specs(rustsb_constants.SPECS_PROC_MACRO2),
+    "bitflags/bitflags": _adapt_rustsb_specs(rustsb_constants.SPECS_BITFLAGS),
+    "apache/arrow-rs": _adapt_rustsb_specs(rustsb_constants.SPECS_ARROW),
+    "asterinas/asterinas": _adapt_rustsb_specs(rustsb_constants.SPECS_ASTERINAS),
+    "fermyon/spin": _adapt_rustsb_specs(rustsb_constants.SPECS_SPIN),
+    "GuillaumeGomez/sysinfo": _adapt_rustsb_specs(rustsb_constants.SPECS_SYSINFO),
+    "rayon-rs/rayon": _adapt_rustsb_specs(rustsb_constants.SPECS_RAYON),
+    "rust-lang/regex": _adapt_rustsb_specs(rustsb_constants.SPECS_REGEX),
+    "dtolnay/syn": _adapt_rustsb_specs(rustsb_constants.SPECS_SYN),
+    "rust-random/rand": _adapt_rustsb_specs(rustsb_constants.SPECS_RAND),
+    "rust-lang/log": _adapt_rustsb_specs(rustsb_constants.SPECS_LOG),
+    "tokio-rs/tokio": _adapt_rustsb_specs(rustsb_constants.SPECS_TOKIO),
+    "indexmap-rs/indexmap": _adapt_rustsb_specs(rustsb_constants.SPECS_INDEXMAP),
+    "crossbeam-rs/crossbeam": _adapt_rustsb_specs(rustsb_constants.SPECS_CROSSBEAM),
+    "hyperium/hyper": _adapt_rustsb_specs(rustsb_constants.SPECS_HYPER),
+    "denoland/deno": _adapt_rustsb_specs(rustsb_constants.SPECS_DENO),
 }
+RUST_SWE_BENCH_SPECS.update({
+    "tokio-rs/axum": {None: SPECS_RUSTBENCH_GENERIC[None]},
+    "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
+    "nushell/nushell": NUSHELL_SPECS,
+})
 
 # Benchmark-keyed mapping: benchmark_name -> repo -> {version_or_None: spec}.
 # Use this when an instance carries a "benchmark" field so the lookup respects
