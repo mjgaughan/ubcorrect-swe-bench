@@ -706,20 +706,92 @@ SPECS_RUSTBENCH_GENERIC = {
     }
 }
 
-# ===========================================================================
-# Aggregate mappings
-# ===========================================================================
+# uutils/coreutils-8478 (one of the three plus-plus rust instances we run).
+# coreutils is a cargo workspace; test the whole workspace so feature-gated
+# crates are exercised. rustc 1.85 covers the toolchain needed by current
+# stable coreutils (MSRV 1.81 as of 2024-11) plus edition2024 transitive deps.
+SPECS_COREUTILS_PLUS_PLUS = {
+    "8478": {
+        "docker_specs": {"rust_version": "1.85"},
+        "test_cmd": ["cargo test --workspace --no-fail-fast"],
+    },
+}
 
-MAP_REPO_VERSION_TO_SPECS_RUST = {
-    # Original rscore-swe-bench repos
+# ===========================================================================
+# Per-benchmark groupings
+# ===========================================================================
+#
+# Per-benchmark dicts map: repo -> {version_or_None: spec}. They are merged
+# into the flat MAP_REPO_VERSION_TO_SPECS_RUST below; when the same
+# (repo, version) appears in multiple benchmarks the later one wins.
+#
+# Originally everything was a single flat dict and we got "lucky" that no
+# two benchmarks ever used the same instance number for the same repo. The
+# split below makes that organization explicit and keeps overlapping-repo
+# instances from clobbering each other silently. Add new benchmarks by
+# defining a new dict here and including it in the _merge call.
+
+
+def _merge_benchmark_specs(*benchmark_dicts: dict[str, dict]) -> dict[str, dict]:
+    """Flatten per-benchmark spec dicts into a single repo -> {version: spec}."""
+    merged: dict[str, dict] = {}
+    for bm in benchmark_dicts:
+        for repo, specs in bm.items():
+            merged.setdefault(repo, {}).update(specs)
+    return merged
+
+
+# rscore-swe-bench: the original seven rust repos that this fork inherited
+# pull-number-keyed specs for. (Some of these PR numbers also happen to
+# appear in upstream multilingual / multi-swe-bench corpora; the per-repo
+# merge below handles disambiguation.)
+RSCORE_SWE_BENCH_SPECS: dict[str, dict] = {
     "burntsushi/ripgrep": SPECS_RIPGREP,
     "sharkdp/bat": SPECS_BAT,
     "astral-sh/ruff": SPECS_RUFF,
-    "tokio-rs/tokio": {**TOKIO_SPECS, **SPECS_TOKIO_MULTILINGUAL},
+    "tokio-rs/tokio": TOKIO_SPECS,
     "uutils/coreutils": COREUTILS_SPECS,
     "nushell/nushell": NUSHELL_SPECS,
     "tokio-rs/axum": AXUM_SPECS,
-    # From Rust-SWE-Bench
+}
+
+# SWE-bench Multilingual: contributes the semver-keyed tokio specs (e.g.
+# "1.40", "1.41", ...). The nushell + coreutils multilingual instances
+# (PRs 13246/12950/12901/13831/13605 and 6377/6682/6690/6731/6575) live in
+# NUSHELL_SPECS / COREUTILS_SPECS above and are inherited via the rscore
+# dict — their PR-number keys never collide with other benchmarks.
+SWE_BENCH_MULTILINGUAL_SPECS: dict[str, dict] = {
+    "tokio-rs/tokio": SPECS_TOKIO_MULTILINGUAL,
+}
+
+# Multi-SWE-Bench (ByteDance-Seed). The 14 rust instances we use are all
+# nushell PRs — those PR numbers are nushell-specific and don't overlap
+# with the multilingual nushell PRs above, so they live in NUSHELL_SPECS.
+# This dict is empty for now but exists so it's obvious where Multi-SB
+# additions go.
+MULTI_SWE_BENCH_SPECS: dict[str, dict] = {}
+
+# SWE-bench Plus-Plus (TuringEnterprises). The three rust instances we run.
+SWE_BENCH_PLUS_PLUS_SPECS: dict[str, dict] = {
+    "aptos-labs/aptos-core": SPECS_APTOS,            # 16152
+    "unicode-org/icu4x": SPECS_ICU4X,                # 6776
+    "uutils/coreutils": SPECS_COREUTILS_PLUS_PLUS,   # 8478
+}
+
+# Rust-SWE-Bench (user2f86/rustbench). Covers the 38 selected instances
+# across tokio-rs/axum (19), async-graphql/async-graphql (14),
+# nushell/nushell (5) plus the 23 other rustbench repos that only need the
+# generic fallback for env-image build to work. Per-repo specs:
+#
+# * tokio-rs/axum: pull-number entries are inherited from AXUM_SPECS via
+#   the rscore dict; we add a None fallback so versions not pinned there
+#   (rust-sb's "0.6", "0.7", "1.0", etc.) fall back to the generic.
+# * async-graphql/async-graphql: 14 rust-sb instances, all generic.
+# * nushell/nushell: PR 10405 has hand-tuned entry in NUSHELL_SPECS;
+#   the other rust-sb PRs (10395, 11169, 13357) and PR 12901 fall back to
+#   the None entry of NUSHELL_SPECS.
+RUST_SWE_BENCH_SPECS: dict[str, dict] = {
+    # Pull-number-keyed specs from the upstream rust-swe-bench harness.
     "serde-rs/serde": SPECS_SERDE,
     "dtolnay/proc-macro2": SPECS_PROC_MACRO2,
     "bitflags/bitflags": SPECS_BITFLAGS,
@@ -736,13 +808,13 @@ MAP_REPO_VERSION_TO_SPECS_RUST = {
     "hyperium/hyper": SPECS_HYPER,
     "denoland/deno": SPECS_DENO,
     "clap-rs/clap": SPECS_CLAP,
-    # Additional custom repos
-    "aptos-labs/aptos-core": SPECS_APTOS,
-    "unicode-org/icu4x": SPECS_ICU4X,
-    # Rustbench repos that don't have per-repo specs yet — point at the
-    # generic fallback. Replace with a dedicated SPECS_* dict when needed.
-    # BurntSushi/ripgrep alias because rustbench uses the upstream casing.
+    # tokio-rs/axum: inherits the PR-keyed entries via the rscore dict;
+    # add a None fallback so unpinned rust-sb versions land somewhere.
+    "tokio-rs/axum": {None: SPECS_RUSTBENCH_GENERIC[None]},
+    # rustbench uses the upstream casing for ripgrep — alias to SPECS_RIPGREP.
     "BurntSushi/ripgrep": SPECS_RIPGREP,
+    # Repos with only the generic fallback so far. Replace with a dedicated
+    # SPECS_* dict when per-repo tuning is required.
     "ast-grep/ast-grep": SPECS_RUSTBENCH_GENERIC,
     "async-graphql/async-graphql": SPECS_RUSTBENCH_GENERIC,
     "axodotdev/cargo-dist": SPECS_RUSTBENCH_GENERIC,
@@ -770,6 +842,17 @@ MAP_REPO_VERSION_TO_SPECS_RUST = {
     "tokio-rs/tracing": SPECS_RUSTBENCH_GENERIC,
     "tracel-ai/burn": SPECS_RUSTBENCH_GENERIC,
 }
+
+# Aggregate mapping (the harness-facing flat dict). Built by merging the
+# per-benchmark dicts in chronological order: later benchmarks override
+# earlier ones if there's a (repo, version) collision.
+MAP_REPO_VERSION_TO_SPECS_RUST = _merge_benchmark_specs(
+    RSCORE_SWE_BENCH_SPECS,
+    SWE_BENCH_MULTILINGUAL_SPECS,
+    MULTI_SWE_BENCH_SPECS,
+    SWE_BENCH_PLUS_PLUS_SPECS,
+    RUST_SWE_BENCH_SPECS,
+)
 
 # Constants - Repository Specific Installation Instructions
 MAP_REPO_TO_INSTALL_RUST = {}
