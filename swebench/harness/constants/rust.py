@@ -843,6 +843,17 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "tracel-ai/burn": SPECS_RUSTBENCH_GENERIC,
 }
 
+# Benchmark-keyed mapping: benchmark_name -> repo -> {version_or_None: spec}.
+# Use this when an instance carries a "benchmark" field so the lookup respects
+# the benchmark-repo-version hierarchy instead of the flattened repo-version view.
+MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST: dict[str, dict[str, dict]] = {
+    "rscore-swe-bench": RSCORE_SWE_BENCH_SPECS,
+    "swe-bench-multilingual": SWE_BENCH_MULTILINGUAL_SPECS,
+    "multi-swe-bench": MULTI_SWE_BENCH_SPECS,
+    "swe-bench-plus-plus": SWE_BENCH_PLUS_PLUS_SPECS,
+    "rust-swe-bench": RUST_SWE_BENCH_SPECS,
+}
+
 # Aggregate mapping (the harness-facing flat dict). Built by merging the
 # per-benchmark dicts in chronological order: later benchmarks override
 # earlier ones if there's a (repo, version) collision.

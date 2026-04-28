@@ -273,6 +273,25 @@ def run_instance(
         }
 
 
+def _benchmark_from_dataset_name(dataset_name: str) -> str | None:
+    """Map a dataset name (HF hub path or local file) to a benchmark key."""
+    from swebench.harness.constants.rust import MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST
+    # Normalise: strip extension, use last path component, unify separators.
+    base = dataset_name.lower().rstrip("/")
+    base = base.rsplit("/", 1)[-1]
+    for ext in (".jsonl", ".json", ".parquet"):
+        base = base.removesuffix(ext)
+    base = base.replace("_", "-")
+    # Direct match first, then check whether any canonical key is a full
+    # substring of base (i.e. base is more specific, not less).
+    if base in MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST:
+        return base
+    for key in MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST:
+        if key in base:
+            return key
+    return None
+
+
 def run_instances(
     predictions: dict,
     instances: list,
@@ -286,6 +305,7 @@ def run_instances(
     instance_image_tag: str = "latest",
     env_image_tag: str = "latest",
     rewrite_reports: bool = False,
+    benchmark: str | None = None,
 ):
     """
     Run all instances for the given predictions in parallel.
@@ -308,6 +328,7 @@ def run_instances(
                 namespace=namespace,
                 instance_image_tag=instance_image_tag,
                 env_image_tag=env_image_tag,
+                benchmark=benchmark,
             ),
             instances,
         )
@@ -562,6 +583,7 @@ def main(
             instance_image_tag=instance_image_tag,
             env_image_tag=env_image_tag,
             rewrite_reports=rewrite_reports,
+            benchmark=_benchmark_from_dataset_name(dataset_name),
         )
 
     # clean images + make final report

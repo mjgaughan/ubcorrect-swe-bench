@@ -159,6 +159,7 @@ def get_test_specs_from_dataset(
     namespace: Optional[str] = None,
     instance_image_tag: str = LATEST,
     env_image_tag: str = LATEST,
+    benchmark: Optional[str] = None,
 ) -> list[TestSpec]:
     """
     Idempotent function that converts a list of SWEbenchInstance objects to a list of TestSpec objects.
@@ -167,7 +168,7 @@ def get_test_specs_from_dataset(
         return cast(list[TestSpec], dataset)
     return list(
         map(
-            lambda x: make_test_spec(x, namespace, instance_image_tag, env_image_tag),
+            lambda x: make_test_spec(x, namespace, instance_image_tag, env_image_tag, benchmark=benchmark),
             cast(list[SWEbenchInstance], dataset),
         )
     )
@@ -180,6 +181,7 @@ def make_test_spec(
     env_image_tag: str = LATEST,
     instance_image_tag: str = LATEST,
     arch: str = "x86_64",
+    benchmark: Optional[str] = None,
 ) -> TestSpec:
     if isinstance(instance, TestSpec):
         return instance
@@ -227,11 +229,18 @@ def make_test_spec(
 
     env_name = "testbed"
     repo_directory = f"/{env_name}"
-    # Fall back to the generic rustbench spec if the repo isn't mapped, so
-    # we don't crash on rust-sb rows that reference unlisted repos.
-    _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
+    # Resolve repo specs: try benchmark-scoped lookup first, then the flat
+    # merged map, then the generic rustbench fallback for unlisted repos.
+    from swebench.harness.constants.rust import (
+        MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST,
+        SPECS_RUSTBENCH_GENERIC,
+    )
+    _repo_specs = None
+    if benchmark:
+        _repo_specs = MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST.get(benchmark, {}).get(repo)
     if _repo_specs is None:
-        from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
+        _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
+    if _repo_specs is None:
         _repo_specs = SPECS_RUSTBENCH_GENERIC
     if version in _repo_specs:
         specs = _repo_specs[version]
@@ -246,8 +255,12 @@ def make_test_spec(
         specs, repo, repo_directory, base_commit, env_name
     )
     env_script_list = make_env_script_list(instance, specs, env_name)
+    # Propagate benchmark into a shallow instance copy so that get_test_cmds
+    # (called inside make_eval_script_list) can apply the same benchmark-scoped
+    # lookup without needing its own benchmark parameter.
+    _instance_for_eval = {**instance, "benchmark": benchmark} if benchmark else instance
     eval_script_list = make_eval_script_list(
-        instance, specs, env_name, repo_directory, base_commit, test_patch
+        _instance_for_eval, specs, env_name, repo_directory, base_commit, test_patch
     )
     return TestSpec(
         instance_id=instance_id,

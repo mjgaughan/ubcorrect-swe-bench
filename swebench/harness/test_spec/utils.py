@@ -22,10 +22,18 @@ _DOCTEST_NAME_RE = re.compile(r"\s-\s.*\(line\s+\d+\)\s*-\s")
 
 
 def get_test_cmds(instance) -> list:
-    # Same fallback as make_test_spec for unmapped rustbench repos.
-    _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(instance["repo"])
+    from swebench.harness.constants.rust import (
+        MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST,
+        SPECS_RUSTBENCH_GENERIC,
+    )
+    repo = instance["repo"]
+    benchmark = instance.get("benchmark")
+    _repo_specs = None
+    if benchmark:
+        _repo_specs = MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST.get(benchmark, {}).get(repo)
     if _repo_specs is None:
-        from swebench.harness.constants.rust import SPECS_RUSTBENCH_GENERIC
+        _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
+    if _repo_specs is None:
         _repo_specs = SPECS_RUSTBENCH_GENERIC
     version = instance.get("version", None)
     instance_id = instance.get("instance_id", "")
