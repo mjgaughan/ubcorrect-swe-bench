@@ -793,8 +793,12 @@ SPECS_ASYNC_GRAPHQL = {
     },
     None: {
         "docker_specs": {"rust_version": "1.88"},
-        "install": ["cargo test -p async-graphql --no-run --no-fail-fast"],
-        "test_cmd": ["cargo test -p async-graphql --no-fail-fast"],
+        # --all-features safely enables every feature *defined* at that
+        # commit (no "feature not found" errors, unlike a hardcoded list).
+        # Default features don't pull in tokio/websocket which are needed
+        # to compile integration tests like subscription_websocket_graphql_ws.
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
 }
 
@@ -913,8 +917,11 @@ RUST_SWE_BENCH_SPECS.update({
         **AXUM_SPECS,
         None: {
             "docker_specs": {"rust_version": "1.88"},
-            "install": ["cargo test -p axum --no-run --no-fail-fast"],
-            "test_cmd": ["cargo test -p axum --no-fail-fast"],
+            # --all-features pulls in optional dev-deps like `headers`
+            # that older axum versions only declare under feature gates
+            # (axum-529 v0.3 fails without it: "unresolved import `headers`").
+            "install": ["cargo test -p axum --all-features --no-run --no-fail-fast"],
+            "test_cmd": ["cargo test -p axum --all-features --no-fail-fast"],
         },
     },
     "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
