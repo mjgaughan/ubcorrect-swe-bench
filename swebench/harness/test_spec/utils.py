@@ -218,9 +218,25 @@ def make_eval_script_list_common(
     """
     HEREDOC_DELIMITER = "EOF_114329324912"
     test_files = get_modified_files(test_patch)
-    # Reset test files to the state they should be in before the patch.
+    # Rust repos commonly put unit tests inline in source files via
+    # `#[cfg(test)] mod tests { ... }`, so test_patch and model_patch can
+    # legitimately modify the same .rs file. The original reset blindly
+    # `git checkout {base}`s every test_file before applying test_patch,
+    # which clobbers model_patch's source-level changes (e.g. axum-1934
+    # where model_patch and test_patch both touch axum/src/routing/mod.rs).
+    #
+    # Only reset files that aren't already dirty vs base — i.e. files
+    # model_patch did NOT touch. For files model_patch did touch, skip
+    # the reset and let `git apply --reject` below partially apply
+    # test_patch (test additions land, source-overlapping hunks reject).
     if test_files:
-        reset_tests_command = f"git checkout {base_commit} {' '.join(test_files)}"
+        files_arg = " ".join(test_files)
+        reset_tests_command = (
+            "for __f in " + files_arg + "; do "
+            f"  git diff --quiet {base_commit} -- \"$__f\" "
+            f"&& git checkout {base_commit} -- \"$__f\"; "
+            "done"
+        )
     else:
         reset_tests_command = 'echo "No test files to reset"'
 
