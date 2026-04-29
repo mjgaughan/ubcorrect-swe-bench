@@ -74,6 +74,36 @@ def _coerce_test_list(raw: list | str | None) -> list[str]:
     return []
 
 
+_SCOPE_FLAGS = {
+    "-p", "--package", "--lib", "--bin", "--bins",
+    "--test", "--tests", "--bench", "--benches",
+    "--example", "--examples", "--doc",
+}
+
+
+def _has_scope_args(cmd: str) -> bool:
+    """True if the cargo test command already targets a specific scope.
+
+    Hand-tuned specs (e.g. `cargo test --package axum --lib -- routing::tests`)
+    point cargo at exactly the binary/test/package the patch is supposed to
+    exercise, sometimes alongside a `--locked`d Cargo.lock fixture. The
+    strict-tests transform below is only safe to apply against the unscoped
+    workspace fallback (`cargo test --workspace --all-targets --no-fail-fast`):
+    appending --doc --workspace to a scoped, --locked invocation pulls in
+    unpinned transitive deps that may require a newer rustc than the spec
+    targets, and rewriting the libtest filter list can defeat the spec's
+    intentional narrowing.
+    """
+    parts = cmd.split()
+    if any(p in _SCOPE_FLAGS for p in parts):
+        return True
+    return any(
+        p.startswith("--package=") or p.startswith("--test=") or
+        p.startswith("--bin=") or p.startswith("--example=")
+        for p in parts
+    )
+
+
 def _build_strict_test_cmds(instance, base_cmd: str) -> list[str]:
     """Build cargo test command(s) that target only the F2P / P2P tests.
 
@@ -93,6 +123,12 @@ def _build_strict_test_cmds(instance, base_cmd: str) -> list[str]:
         filters into a single invocation; libtest treats multiple filters
         as OR.
     """
+    # Hand-tuned specs already target exactly the right scope (and often
+    # rely on a pinned Cargo.lock). Don't overwrite them with F2P/P2P
+    # filters — fall through with the spec's own command.
+    if _has_scope_args(base_cmd):
+        return [base_cmd]
+
     raw = []
     raw.extend(_coerce_test_list(instance.get("FAIL_TO_PASS")))
     raw.extend(_coerce_test_list(instance.get("PASS_TO_PASS")))
