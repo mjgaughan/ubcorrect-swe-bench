@@ -764,31 +764,38 @@ SPECS_RUSTBENCH_GENERIC = {
 
 # async-graphql rustbench instances: avoid building the actix-web integration
 # crate, which can fail to compile due to missing ws feature on actix-http.
-# async-graphql is a workspace; the -p async-graphql + features list below
-# matches what rustbench's own SPECS_ASYNC_GRAPHQL uses. We mirror it as a
-# None-fallback so any rust-sb async-graphql instance (versions "3.0",
-# "4.0", "5.0", "6.0", "7.0", ...) resolves; PR-number-keyed entries (e.g.
-# "1559") still take precedence when present.
-_ASYNC_GRAPHQL_FEATURES = (
+# PR-1559's hand-tuned feature list (kept verbatim because it's known to
+# work for that PR — older PRs error with "package 'async-graphql' does
+# not contain this feature: altair" when these are forced).
+_ASYNC_GRAPHQL_PR1559_FEATURES = (
     "dynamic-schema,tempfile,graphiql,playground,altair,dataloader,"
     "apollo_persisted_queries,apollo_tracing,bson,chrono,chrono-duration,"
     "chrono-tz,iso8601,log,time,uuid,string_number,email-validator,"
     "password-strength-validator,url,tokio"
 )
-_ASYNC_GRAPHQL_FALLBACK = {
-    "docker_specs": {"rust_version": "1.88"},
-    "install": [
-        f"cargo test -p async-graphql --no-default-features --features "
-        f"'{_ASYNC_GRAPHQL_FEATURES}' --no-run --no-fail-fast"
-    ],
-    "test_cmd": [
-        f"cargo test -p async-graphql --no-default-features --features "
-        f"'{_ASYNC_GRAPHQL_FEATURES}' --no-fail-fast"
-    ],
-}
+
+# None fallback: just use default features. Across the 13 rust-sb
+# async-graphql versions (3.0/4.0/5.0/6.0/7.0) the per-PR feature set
+# diverges, so anything we hard-code beyond defaults will break some
+# subset. Defaults are stable across versions and let cargo pick what
+# the package supports at that commit.
 SPECS_ASYNC_GRAPHQL = {
-    "1559": _ASYNC_GRAPHQL_FALLBACK,
-    None: _ASYNC_GRAPHQL_FALLBACK,
+    "1559": {
+        "docker_specs": {"rust_version": "1.88"},
+        "install": [
+            f"cargo test -p async-graphql --no-default-features --features "
+            f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-run --no-fail-fast"
+        ],
+        "test_cmd": [
+            f"cargo test -p async-graphql --no-default-features --features "
+            f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-fail-fast"
+        ],
+    },
+    None: {
+        "docker_specs": {"rust_version": "1.88"},
+        "install": ["cargo test -p async-graphql --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --no-fail-fast"],
+    },
 }
 
 # uutils/coreutils-8478 (one of the three plus-plus rust instances we run).
@@ -896,11 +903,20 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
 }
 RUST_SWE_BENCH_SPECS.update({
     # Pull in AXUM_SPECS so the 2 rust-sb axum instances whose PR numbers
-    # *do* match (682, 1934) get the hand-tuned specs via instance_suffix
-    # lookup. The remaining 17 axum instances only have semver versions
-    # (0.3, 0.4, 0.5, 0.6, 0.7, 1.0) and fall through to the generic
-    # fallback — likely fine, but per-PR overrides can be added here.
-    "tokio-rs/axum": {**AXUM_SPECS, None: SPECS_RUSTBENCH_GENERIC[None]},
+    # match (682, 1934) get the hand-tuned specs via instance_suffix
+    # lookup. The remaining 17 axum instances need a None fallback that
+    # avoids `--workspace --all-targets`: axum's workspace contains
+    # examples like `rest-grpc-multiplex` that depend on `protoc` which
+    # isn't in the rust base image. Restrict to `-p axum` (lib + bins +
+    # tests of just the axum crate) so we don't pull example deps.
+    "tokio-rs/axum": {
+        **AXUM_SPECS,
+        None: {
+            "docker_specs": {"rust_version": "1.88"},
+            "install": ["cargo test -p axum --no-run --no-fail-fast"],
+            "test_cmd": ["cargo test -p axum --no-fail-fast"],
+        },
+    },
     "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
     "nushell/nushell": NUSHELL_SPECS,
 })
