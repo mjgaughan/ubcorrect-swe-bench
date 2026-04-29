@@ -779,6 +779,27 @@ _ASYNC_GRAPHQL_PR1559_FEATURES = (
 # diverges, so anything we hard-code beyond defaults will break some
 # subset. Defaults are stable across versions and let cargo pick what
 # the package supports at that commit.
+# Per-major-version specs because async-graphql's MSRV moves with edition
+# changes and modern (edition2024) rust 1.88 trips a `lifetime gets
+# resolved as 'a` hard error on pre-1.78 code. We pin rust to the era
+# that matches each major:
+#   v1.x  (2020): rust 1.65 — 1.55 era is too old for any edition2024
+#                 transitive deps. 1.65 is the lowest that still resolves
+#                 most 2024-era crates.
+#   v2.x / v3.x  : work fine on 1.88 with --all-features (already resolve)
+#   v4.x  (2023): rust 1.74 — async-graphql v4 era; edition2021.
+#   v5.x  (2023): rust 1.78
+#   v6.x  (2024): rust 1.81 — pre-edition2024 lint promotion.
+#   v7.x  : 1559 has the hand-tuned features list; others go through
+#           --all-features (some PRs need older rust).
+def _ag_spec(rust_version: str) -> dict:
+    return {
+        "docker_specs": {"rust_version": rust_version},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    }
+
+
 SPECS_ASYNC_GRAPHQL = {
     "1559": {
         "docker_specs": {"rust_version": "1.88"},
@@ -791,12 +812,17 @@ SPECS_ASYNC_GRAPHQL = {
             f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-fail-fast"
         ],
     },
+    # Major-version-keyed entries (rust-sb passes "1.6", "1.15", "4.0",
+    # etc. as `version` so the version lookup catches them). The
+    # instance_suffix lookup catches PR-1559 above.
+    "1.6": _ag_spec("1.65"),
+    "1.15": _ag_spec("1.65"),
+    "4.0": _ag_spec("1.74"),
+    "5.0": _ag_spec("1.78"),
+    "6.0": _ag_spec("1.81"),
+    "7.0": _ag_spec("1.85"),
     None: {
         "docker_specs": {"rust_version": "1.88"},
-        # --all-features safely enables every feature *defined* at that
-        # commit (no "feature not found" errors, unlike a hardcoded list).
-        # Default features don't pull in tokio/websocket which are needed
-        # to compile integration tests like subscription_websocket_graphql_ws.
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
