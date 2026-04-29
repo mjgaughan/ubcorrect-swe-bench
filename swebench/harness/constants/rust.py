@@ -764,22 +764,31 @@ SPECS_RUSTBENCH_GENERIC = {
 
 # async-graphql rustbench instances: avoid building the actix-web integration
 # crate, which can fail to compile due to missing ws feature on actix-http.
+# async-graphql is a workspace; the -p async-graphql + features list below
+# matches what rustbench's own SPECS_ASYNC_GRAPHQL uses. We mirror it as a
+# None-fallback so any rust-sb async-graphql instance (versions "3.0",
+# "4.0", "5.0", "6.0", "7.0", ...) resolves; PR-number-keyed entries (e.g.
+# "1559") still take precedence when present.
+_ASYNC_GRAPHQL_FEATURES = (
+    "dynamic-schema,tempfile,graphiql,playground,altair,dataloader,"
+    "apollo_persisted_queries,apollo_tracing,bson,chrono,chrono-duration,"
+    "chrono-tz,iso8601,log,time,uuid,string_number,email-validator,"
+    "password-strength-validator,url,tokio"
+)
+_ASYNC_GRAPHQL_FALLBACK = {
+    "docker_specs": {"rust_version": "1.88"},
+    "install": [
+        f"cargo test -p async-graphql --no-default-features --features "
+        f"'{_ASYNC_GRAPHQL_FEATURES}' --no-run --no-fail-fast"
+    ],
+    "test_cmd": [
+        f"cargo test -p async-graphql --no-default-features --features "
+        f"'{_ASYNC_GRAPHQL_FEATURES}' --no-fail-fast"
+    ],
+}
 SPECS_ASYNC_GRAPHQL = {
-    "1559": {
-        "docker_specs": {"rust_version": "1.88"},
-        "install": [
-            "cargo test -p async-graphql --no-default-features --features "
-            "'dynamic-schema,tempfile,graphiql,playground,altair,dataloader,apollo_persisted_queries,"
-            "apollo_tracing,bson,chrono,chrono-duration,chrono-tz,iso8601,log,time,uuid,string_number,"
-            "email-validator,password-strength-validator,url,tokio' --no-run --no-fail-fast"
-        ],
-        "test_cmd": [
-            "cargo test -p async-graphql --no-default-features --features "
-            "'dynamic-schema,tempfile,graphiql,playground,altair,dataloader,apollo_persisted_queries,"
-            "apollo_tracing,bson,chrono,chrono-duration,chrono-tz,iso8601,log,time,uuid,string_number,"
-            "email-validator,password-strength-validator,url,tokio' --no-fail-fast"
-        ],
-    }
+    "1559": _ASYNC_GRAPHQL_FALLBACK,
+    None: _ASYNC_GRAPHQL_FALLBACK,
 }
 
 # uutils/coreutils-8478 (one of the three plus-plus rust instances we run).
@@ -886,7 +895,12 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "denoland/deno": _adapt_rustsb_specs(rustsb_constants.SPECS_DENO),
 }
 RUST_SWE_BENCH_SPECS.update({
-    "tokio-rs/axum": {None: SPECS_RUSTBENCH_GENERIC[None]},
+    # Pull in AXUM_SPECS so the 2 rust-sb axum instances whose PR numbers
+    # *do* match (682, 1934) get the hand-tuned specs via instance_suffix
+    # lookup. The remaining 17 axum instances only have semver versions
+    # (0.3, 0.4, 0.5, 0.6, 0.7, 1.0) and fall through to the generic
+    # fallback — likely fine, but per-PR overrides can be added here.
+    "tokio-rs/axum": {**AXUM_SPECS, None: SPECS_RUSTBENCH_GENERIC[None]},
     "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
     "nushell/nushell": NUSHELL_SPECS,
 })
