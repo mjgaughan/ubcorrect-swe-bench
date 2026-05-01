@@ -764,22 +764,49 @@ SPECS_RUSTBENCH_GENERIC = {
 
 # async-graphql rustbench instances: avoid building the actix-web integration
 # crate, which can fail to compile due to missing ws feature on actix-http.
+# PR-1559's hand-tuned feature list (kept verbatim because it's known to
+# work for that PR — older PRs error with "package 'async-graphql' does
+# not contain this feature: altair" when these are forced).
+_ASYNC_GRAPHQL_PR1559_FEATURES = (
+    "dynamic-schema,tempfile,graphiql,playground,altair,dataloader,"
+    "apollo_persisted_queries,apollo_tracing,bson,chrono,chrono-duration,"
+    "chrono-tz,iso8601,log,time,uuid,string_number,email-validator,"
+    "password-strength-validator,url,tokio"
+)
+
+# None fallback: just use default features. Across the 13 rust-sb
+# async-graphql versions (3.0/4.0/5.0/6.0/7.0) the per-PR feature set
+# diverges, so anything we hard-code beyond defaults will break some
+# subset. Defaults are stable across versions and let cargo pick what
+# the package supports at that commit.
+# Tried per-major rust_version downgrades for v1.x/4.x/5.x/6.x — that
+# made it worse: most modern async-graphql deps now require Cargo feature
+# `edition2024` (stabilized in rust 1.85), so anything <1.85 errors out
+# at dep resolution. v1.x/4.x/5.x/6.x async-graphql therefore can't be
+# reproduced cleanly without freezing the original-era ecosystem
+# (deeper than a one-liner spec change). Sticking with rust 1.88 +
+# --all-features as the None fallback; PR-1559 keeps its hand-tuned list.
 SPECS_ASYNC_GRAPHQL = {
     "1559": {
         "docker_specs": {"rust_version": "1.88"},
         "install": [
-            "cargo test -p async-graphql --no-default-features --features "
-            "'dynamic-schema,tempfile,graphiql,playground,altair,dataloader,apollo_persisted_queries,"
-            "apollo_tracing,bson,chrono,chrono-duration,chrono-tz,iso8601,log,time,uuid,string_number,"
-            "email-validator,password-strength-validator,url,tokio' --no-run --no-fail-fast"
+            f"cargo test -p async-graphql --no-default-features --features "
+            f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-run --no-fail-fast"
         ],
         "test_cmd": [
-            "cargo test -p async-graphql --no-default-features --features "
-            "'dynamic-schema,tempfile,graphiql,playground,altair,dataloader,apollo_persisted_queries,"
-            "apollo_tracing,bson,chrono,chrono-duration,chrono-tz,iso8601,log,time,uuid,string_number,"
-            "email-validator,password-strength-validator,url,tokio' --no-fail-fast"
+            f"cargo test -p async-graphql --no-default-features --features "
+            f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-fail-fast"
         ],
-    }
+    },
+    None: {
+        "docker_specs": {"rust_version": "1.88"},
+        # --all-features safely enables every feature *defined* at that
+        # commit (no "feature not found" errors, unlike a hardcoded list).
+        # Default features don't pull in tokio/websocket which are needed
+        # to compile integration tests like subscription_websocket_graphql_ws.
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
 }
 
 # uutils/coreutils-8478 (one of the three plus-plus rust instances we run).
@@ -886,7 +913,24 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "denoland/deno": _adapt_rustsb_specs(rustsb_constants.SPECS_DENO),
 }
 RUST_SWE_BENCH_SPECS.update({
-    "tokio-rs/axum": {None: SPECS_RUSTBENCH_GENERIC[None]},
+    # Pull in AXUM_SPECS so the 2 rust-sb axum instances whose PR numbers
+    # match (682, 1934) get the hand-tuned specs via instance_suffix
+    # lookup. The remaining 17 axum instances need a None fallback that
+    # avoids `--workspace --all-targets`: axum's workspace contains
+    # examples like `rest-grpc-multiplex` that depend on `protoc` which
+    # isn't in the rust base image. Restrict to `-p axum` (lib + bins +
+    # tests of just the axum crate) so we don't pull example deps.
+    "tokio-rs/axum": {
+        **AXUM_SPECS,
+        None: {
+            "docker_specs": {"rust_version": "1.88"},
+            # --all-features pulls in optional dev-deps like `headers`
+            # that older axum versions only declare under feature gates
+            # (axum-529 v0.3 fails without it: "unresolved import `headers`").
+            "install": ["cargo test -p axum --all-features --no-run --no-fail-fast"],
+            "test_cmd": ["cargo test -p axum --all-features --no-fail-fast"],
+        },
+    },
     "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
     "nushell/nushell": NUSHELL_SPECS,
 })
