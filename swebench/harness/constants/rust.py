@@ -787,14 +787,15 @@ _ASYNC_GRAPHQL_PR1559_FEATURES = (
 # (deeper than a one-liner spec change). Sticking with rust 1.88 +
 # --all-features as the None fallback; PR-1559 keeps its hand-tuned list.
 SPECS_ASYNC_GRAPHQL = {
+    #possibly need to update this for the PR574
     "1559": {
         "docker_specs": {"rust_version": "1.88"},
         "install": [
-            f"cargo test -p async-graphql --no-default-features --features "
+            f"cargo test -p async-graphql --features "
             f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-run --no-fail-fast"
         ],
         "test_cmd": [
-            f"cargo test -p async-graphql --no-default-features --features "
+            f"cargo test -p async-graphql --features "
             f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-fail-fast"
         ],
     },
