@@ -5,9 +5,11 @@ from swebench.harness.test_spec.test_spec import TestSpec
 
 
 _DOCTEST_ALIAS_RE = re.compile(
-    r"^(?P<path>[^\s].*?)\s-\s(?P<name>.+?)\s\(line\s(?P<line>\d+)\)"
-    r"(?P<compile>\s-\scompile)?$"
+    r"^(?P<path>[^\s].*?)\s-\s(?:(?P<name>.+?)\s)?\(line\s(?P<line>\d+)\)"
+    r"(?P<compile>\s-\scompile(?:\s+fail)?)?$"
 )
+
+_DOCTEST_PATH_PREFIX_RE = re.compile(r"^(?P<prefix>[^/]+)/(src|tests|examples)/")
 
 
 def _normalize_doctest_name(name: str) -> str:
@@ -29,16 +31,36 @@ def _normalize_doctest_generic_spacing(name: str) -> str:
     return re.sub(r"<([^>]*)>", _fix_generics, name)
 
 
+def _doctest_path_aliases(path: str) -> set[str]:
+    """Return path aliases for doctest names.
+
+    Cargo sometimes prefixes doctest paths with the crate directory (e.g.
+    "axum/src/lib.rs") while expected lists store "src/lib.rs". Add both.
+    """
+    aliases = {path}
+    if _DOCTEST_PATH_PREFIX_RE.match(path):
+        _, stripped = path.split("/", 1)
+        aliases.add(stripped)
+    return aliases
+
+
 def _doctest_alias_keys(path: str, name: str) -> set[str]:
     """Build alias keys for doctest names without line numbers."""
+    if not name:
+        return {f"{path_alias} -" for path_alias in _doctest_path_aliases(path)}
+
     spaced_name = _normalize_doctest_generic_spacing(name)
     normalized_name = _normalize_doctest_name(name)
 
-    keys = {
-        f"{path} - {name}",
-        f"{path} - {spaced_name}",
-        f"{path} - {normalized_name}",
-    }
+    keys = set()
+    for path_alias in _doctest_path_aliases(path):
+        keys.update(
+            {
+                f"{path_alias} - {name}",
+                f"{path_alias} - {spaced_name}",
+                f"{path_alias} - {normalized_name}",
+            }
+        )
 
     if "::" in name:
         short_name = name.rsplit("::", 1)[-1]
@@ -92,37 +114,39 @@ def _add_doctest_aliases(
         return
 
     path = match.group("path")
-    full_name = match.group("name")
+    full_name = match.group("name") or ""
     suffix = " - compile" if match.group("compile") else ""
 
-    spaced_full_name = _normalize_doctest_generic_spacing(full_name)
-    normalized_full_name = _normalize_doctest_name(full_name)
+    spaced_full_name = _normalize_doctest_generic_spacing(full_name) if full_name else ""
+    normalized_full_name = _normalize_doctest_name(full_name) if full_name else ""
 
-    aliases = {
-        f"{path} - {full_name} (line {match.group('line')}){suffix}",
-        f"{path} - {full_name} (line {match.group('line')})",
-        f"{path} - {spaced_full_name} (line {match.group('line')}){suffix}",
-        f"{path} - {spaced_full_name} (line {match.group('line')})",
-        f"{path} - {normalized_full_name} (line {match.group('line')}){suffix}",
-        f"{path} - {normalized_full_name} (line {match.group('line')})",
-    }
+    def _format_doctest(path_alias: str, name: str, include_suffix: bool) -> str:
+        suffix_part = suffix if include_suffix else ""
+        if name:
+            return f"{path_alias} - {name} (line {match.group('line')}){suffix_part}"
+        return f"{path_alias} - (line {match.group('line')}){suffix_part}"
+
+    aliases = set()
+    for path_alias in _doctest_path_aliases(path):
+        aliases.add(_format_doctest(path_alias, full_name, True))
+        aliases.add(_format_doctest(path_alias, full_name, False))
+        if spaced_full_name and spaced_full_name != full_name:
+            aliases.add(_format_doctest(path_alias, spaced_full_name, True))
+            aliases.add(_format_doctest(path_alias, spaced_full_name, False))
+        if normalized_full_name and normalized_full_name not in {full_name, spaced_full_name}:
+            aliases.add(_format_doctest(path_alias, normalized_full_name, True))
+            aliases.add(_format_doctest(path_alias, normalized_full_name, False))
 
     if "::" in full_name:
         short_name = full_name.rsplit("::", 1)[-1]
         spaced_short_name = _normalize_doctest_generic_spacing(short_name)
         short_name = _normalize_doctest_name(short_name)
-        aliases.add(
-            f"{path} - {short_name} (line {match.group('line')}){suffix}"
-        )
-        aliases.add(
-            f"{path} - {short_name} (line {match.group('line')})"
-        )
-        aliases.add(
-            f"{path} - {spaced_short_name} (line {match.group('line')}){suffix}"
-        )
-        aliases.add(
-            f"{path} - {spaced_short_name} (line {match.group('line')})"
-        )
+        for path_alias in _doctest_path_aliases(path):
+            aliases.add(_format_doctest(path_alias, short_name, True))
+            aliases.add(_format_doctest(path_alias, short_name, False))
+            if spaced_short_name != short_name:
+                aliases.add(_format_doctest(path_alias, spaced_short_name, True))
+                aliases.add(_format_doctest(path_alias, spaced_short_name, False))
 
     if expected_map:
         for key in _doctest_alias_keys(path, full_name):
