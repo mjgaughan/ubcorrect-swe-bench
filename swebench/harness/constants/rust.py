@@ -772,6 +772,16 @@ _ASYNC_GRAPHQL_PR1559_FEATURES = (
     "apollo_persisted_queries,apollo_tracing,bson,chrono,chrono-duration,"
     "chrono-tz,iso8601,log,time,uuid,string_number,email-validator,"
     "password-strength-validator,url,tokio"
+    # NOTE: dataset has a P2P entry for the `extensions::tracing::Tracing`
+    # doctest at src/extensions/tracing.rs (line 24). That doctest exists
+    # only when `tracing` is enabled, but enabling `tracing` at PR-1559's
+    # base commit breaks compile — code is feature-gated on `tracing` but
+    # references the `tracing` crate via an alias (`tracinglib`) so cargo
+    # errors with `could not find tracing`. Leaving the feature off; the
+    # net effect is 1 benign P2P "failure" (the doctest never runs) which
+    # leaves the instance unresolved instead of resolved. To actually run
+    # this doctest we'd need to patch the alias or vendor the original
+    # Cargo.toml — both bigger asks than the lockfile fixture pattern.
 )
 
 # None fallback: just use default features. Across the 13 rust-sb
@@ -787,14 +797,15 @@ _ASYNC_GRAPHQL_PR1559_FEATURES = (
 # (deeper than a one-liner spec change). Sticking with rust 1.88 +
 # --all-features as the None fallback; PR-1559 keeps its hand-tuned list.
 SPECS_ASYNC_GRAPHQL = {
+    #possibly need to update this for the PR574
     "1559": {
         "docker_specs": {"rust_version": "1.88"},
         "install": [
-            f"cargo test -p async-graphql --no-default-features --features "
+            f"cargo test -p async-graphql --features "
             f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-run --no-fail-fast"
         ],
         "test_cmd": [
-            f"cargo test -p async-graphql --no-default-features --features "
+            f"cargo test -p async-graphql --features "
             f"'{_ASYNC_GRAPHQL_PR1559_FEATURES}' --no-fail-fast"
         ],
     },
