@@ -403,7 +403,7 @@ def make_env_script_list_py(instance, specs, env_name) -> list:
 
 
 def make_eval_script_list_py(
-    instance, specs, env_name, repo_directory, base_commit, test_patch
+    instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
 ) -> list:
     """
     Applies the test patch and runs the tests.

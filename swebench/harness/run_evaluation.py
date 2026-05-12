@@ -306,6 +306,7 @@ def run_instances(
     env_image_tag: str = "latest",
     rewrite_reports: bool = False,
     benchmark: str | None = None,
+    ub_testing : bool = False,
 ):
     """
     Run all instances for the given predictions in parallel.
@@ -329,6 +330,7 @@ def run_instances(
                 instance_image_tag=instance_image_tag,
                 env_image_tag=env_image_tag,
                 benchmark=benchmark,
+                ub_testing=ub_testing,
             ),
             instances,
         )
@@ -507,6 +509,7 @@ def main(
     namespace: str | None,
     rewrite_reports: bool,
     modal: bool,
+    ub_testing: bool,
     instance_image_tag: str = "latest",
     env_image_tag: str = "latest",
     report_dir: str = ".",
@@ -547,7 +550,9 @@ def main(
             print("No instances to run.")
         else:
             validate_modal_credentials()
-            run_instances_modal(predictions, dataset, full_dataset, run_id, timeout)
+            run_instances_modal(
+                predictions, dataset, full_dataset, run_id, timeout, ub_testing
+            )
         return
 
     # run instances locally
@@ -584,6 +589,7 @@ def main(
             env_image_tag=env_image_tag,
             rewrite_reports=rewrite_reports,
             benchmark=_benchmark_from_dataset_name(dataset_name),
+            ub_testing=ub_testing,
         )
 
     # clean images + make final report
@@ -690,6 +696,12 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--report_dir", type=str, default=".", help="Directory to write reports to"
+    )
+    parser.add_argument(
+        "--ub_testing",
+        type=str2bool,
+        default=False,
+        help="Enable undefined behavior testing for Rust instances",
     )
 
     # Modal execution args

@@ -47,6 +47,7 @@ class TestSpec:
     base_image_tag: str = LATEST
     env_image_tag: str = LATEST
     instance_image_tag: str = LATEST
+    documentation_info: str = None
 
     @property
     def setup_env_script(self):
@@ -182,6 +183,7 @@ def make_test_spec(
     instance_image_tag: str = LATEST,
     arch: str = "x86_64",
     benchmark: Optional[str] = None,
+    ub_testing: bool = False,
 ) -> TestSpec:
     if isinstance(instance, TestSpec):
         return instance
@@ -260,7 +262,13 @@ def make_test_spec(
     # lookup without needing its own benchmark parameter.
     _instance_for_eval = {**instance, "benchmark": benchmark} if benchmark else instance
     eval_script_list, documentation_info = make_eval_script_list(
-        _instance_for_eval, specs, env_name, repo_directory, base_commit, test_patch
+        _instance_for_eval,
+        specs,
+        env_name,
+        repo_directory,
+        base_commit,
+        test_patch,
+        ub_testing,
     )
     return TestSpec(
         instance_id=instance_id,
@@ -278,4 +286,5 @@ def make_test_spec(
         base_image_tag=base_image_tag,
         env_image_tag=env_image_tag,
         instance_image_tag=instance_image_tag,
+        documentation_info=documentation_info,
     )

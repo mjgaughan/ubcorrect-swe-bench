@@ -211,7 +211,7 @@ def make_env_script_list_common(instance, specs, env_name) -> list:
 
 
 def make_eval_script_list_common(
-    instance, specs, env_name, repo_directory, base_commit, test_patch
+    instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
 ) -> list:
     """
     Applies the test patch and runs the tests.
@@ -265,7 +265,12 @@ def make_eval_script_list_common(
         reset_tests_command,
     ]
 
-    # get documentation info from the repository
-    documentation_info = "FOOBAR - TODO"
+    if ub_testing:
+        # get documentation info from the repository
+        documentation_info = "FOOBAR - TODO"
+        print("HIIÏ", documentation_info)
+        exit
+    else:
+        documentation_info = None
     
     return eval_commands, documentation_info

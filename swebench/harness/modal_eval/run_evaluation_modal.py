@@ -397,6 +397,7 @@ def run_instances_modal(
     full_dataset: list,
     run_id: str,
     timeout: int,
+    ub_testing: bool = False,
 ):
     """
     Run all instances for the given predictions on Modal.
@@ -407,7 +408,12 @@ def run_instances_modal(
         run_id (str): Run ID
         timeout (int): Timeout for running tests
     """
-    test_specs = list(map(make_test_spec, instances))
+    test_specs = list(
+        map(
+            lambda instance: make_test_spec(instance, ub_testing=ub_testing),
+            instances,
+        )
+    )
 
     with modal.enable_output():
         with app.run():

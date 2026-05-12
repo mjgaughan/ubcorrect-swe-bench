@@ -39,7 +39,7 @@ def make_env_script_list(instance, specs, env_name) -> list:
 
 
 def make_eval_script_list(
-    instance, specs, env_name, repo_directory, base_commit, test_patch
+    instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
 ) -> list:
     """
     Applies the test patch and runs the tests.
@@ -50,4 +50,12 @@ def make_eval_script_list(
         "js": make_eval_script_list_js,
         "py": make_eval_script_list_py,
     }.get(ext, common_func)
-    return func(instance, specs, env_name, repo_directory, base_commit, test_patch)
+    return func(
+        instance,
+        specs,
+        env_name,
+        repo_directory,
+        base_commit,
+        test_patch,
+        ub_testing,
+    )
