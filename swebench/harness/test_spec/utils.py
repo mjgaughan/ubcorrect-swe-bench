@@ -264,4 +264,8 @@ def make_eval_script_list_common(
         f": '{END_TEST_OUTPUT}'",
         reset_tests_command,
     ]
-    return eval_commands
+
+    # get documentation info from the repository
+    documentation_info = "FOOBAR - TODO"
+    
+    return eval_commands, documentation_info

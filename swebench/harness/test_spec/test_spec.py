@@ -259,7 +259,7 @@ def make_test_spec(
     # (called inside make_eval_script_list) can apply the same benchmark-scoped
     # lookup without needing its own benchmark parameter.
     _instance_for_eval = {**instance, "benchmark": benchmark} if benchmark else instance
-    eval_script_list = make_eval_script_list(
+    eval_script_list, documentation_info = make_eval_script_list(
         _instance_for_eval, specs, env_name, repo_directory, base_commit, test_patch
     )
     return TestSpec(
