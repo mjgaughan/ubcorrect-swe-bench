@@ -254,7 +254,7 @@ def make_test_spec(
     docker_specs = specs.get("docker_specs", {})
 
     repo_script_list = make_repo_script_list(
-        specs, repo, repo_directory, base_commit, env_name
+        specs, repo, repo_directory, base_commit, env_name, ub_testing
     )
     env_script_list = make_env_script_list(instance, specs, env_name)
     # Propagate benchmark into a shallow instance copy so that get_test_cmds

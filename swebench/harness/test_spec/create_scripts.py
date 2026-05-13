@@ -14,7 +14,9 @@ from swebench.harness.test_spec.utils import (
 )
 
 
-def make_repo_script_list(specs, repo, repo_directory, base_commit, env_name) -> list:
+def make_repo_script_list(
+    specs, repo, repo_directory, base_commit, env_name, ub_testing=False
+) -> list:
     """
     Create a list of bash commands to set up the repository for testing.
     This is the setup script for the instance image.
@@ -23,7 +25,7 @@ def make_repo_script_list(specs, repo, repo_directory, base_commit, env_name) ->
     func = {
         "py": make_repo_script_list_py,
     }.get(ext, make_repo_script_list_common)
-    return func(specs, repo, repo_directory, base_commit, env_name)
+    return func(specs, repo, repo_directory, base_commit, env_name, ub_testing)
 
 
 def make_env_script_list(instance, specs, env_name) -> list:
@@ -40,7 +42,7 @@ def make_env_script_list(instance, specs, env_name) -> list:
 
 def make_eval_script_list(
     instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
-) -> list:
+) -> tuple[list[str], None]:
     """
     Applies the test patch and runs the tests.
     """

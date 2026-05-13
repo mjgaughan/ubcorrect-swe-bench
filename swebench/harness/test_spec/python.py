@@ -16,6 +16,7 @@ from swebench.harness.constants import (
     REPO_BASE_COMMIT_BRANCH,
 )
 from swebench.harness.utils import get_modified_files, get_new_files, load_cached_environment_yml
+from swebench.harness.test_spec.utils import get_markdown_unsafe_scan_commands
 from functools import cache
 
 HEADERS = {
@@ -262,7 +263,7 @@ def get_test_directives(instance: SWEbenchInstance) -> list:
 
 
 def make_repo_script_list_py(
-    specs, repo, repo_directory, base_commit, env_name
+    specs, repo, repo_directory, base_commit, env_name, ub_testing=False
 ) -> list:
     """
     Create a list of bash commands to set up the repository for testing.
@@ -313,6 +314,8 @@ def make_repo_script_list_py(
     ]
 
     setup_commands += clean_diff_commands
+    if ub_testing:
+        setup_commands += get_markdown_unsafe_scan_commands()
 
     return setup_commands
 

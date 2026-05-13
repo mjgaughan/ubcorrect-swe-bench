@@ -171,10 +171,48 @@ def _build_strict_test_cmds(instance, base_cmd: str) -> list[str]:
 
 
 # MARK: Script Creation Functions
+def get_markdown_unsafe_scan_commands() -> list:
+    py_lines = [
+        "import os",
+        "unsafe_found = False",
+        "panic_found = False",
+        "paths = []",
+        "for root, _, files in os.walk('.'):",
+        "    for name in files:",
+        "        if name.lower().endswith('.md'):",
+        "            rel_path = os.path.relpath(os.path.join(root, name), '.')",
+        "            paths.append(rel_path)",
+        "            try:",
+        "                with open(rel_path, 'r', encoding='utf-8', errors='ignore') as handle:",
+        "                    if 'unsafe' in handle.read().lower():",
+        "                        unsafe_found = True",
+        "                    if 'panic' in handle.read().lower():",
+        "                        panic_found = True",
+        "            except OSError:",
+        "                continue",
+        "with open('.swebench_docs.txt', 'w', encoding='utf-8') as handle:",
+        "    handle.write('\\n'.join(sorted(paths)))",
+        "with open('.swebench_docs_unsafe.txt', 'w', encoding='utf-8') as handle:",
+        "    handle.write('true' if unsafe_found else 'false')",
+        "with open('.swebench_docs_panic.txt', 'w', encoding='utf-8') as handle:",
+        "    handle.write('true' if panic_found else 'false')",
+        "if unsafe_found:",
+        "    print('unsafe found, yay!')",
+        "if panic_found:",
+        "    print('panic found, yay!')",
+    ]
+    script = "\n".join(py_lines)
+    return [
+        "echo 'DOCS_UNSAFE_START'",
+        "PYBIN=$(command -v python3 || command -v python || true)",
+        "if [[ -z \"$PYBIN\" ]]; then apt-get update && apt-get install -y python3; PYBIN=$(command -v python3); fi",
+        "${PYBIN} - <<'PY_SWEBENCH_DOCS'\n" + script + "\nPY_SWEBENCH_DOCS",
+        "echo 'DOCS_UNSAFE_END'",
+    ]
 
 
 def make_repo_script_list_common(
-    specs, repo, repo_directory, base_commit, env_name
+    specs, repo, repo_directory, base_commit, env_name, ub_testing=False
 ) -> list:
     """
     Create a list of bash commands to set up the repository for testing.
@@ -193,6 +231,8 @@ def make_repo_script_list_common(
         setup_commands.extend(specs["install"])
     if "build" in specs:
         setup_commands.extend(specs["build"])
+    if ub_testing:
+        setup_commands.extend(get_markdown_unsafe_scan_commands())
     return setup_commands
 
 
@@ -265,12 +305,5 @@ def make_eval_script_list_common(
         reset_tests_command,
     ]
 
-    if ub_testing:
-        # get documentation info from the repository
-        documentation_info = "FOOBAR - TODO"
-        print("HIIÏ", documentation_info)
-        exit
-    else:
-        documentation_info = None
-    
+    documentation_info = None
     return eval_commands, documentation_info
