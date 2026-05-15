@@ -259,15 +259,18 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
         # installed in the env image. We do this in env (not base) because
         # the nightly install is large enough to want per-repo caching but
         # not so unique-to-the-rust-base-image to belong there.
+        #
+        # We intentionally do NOT run `cargo +nightly miri setup` here:
+        # Miri builds a per-MIRIFLAGS sysroot, so any setup we do at env
+        # time with one flag set will conflict (`fatal error: detected a
+        # concurrent sysroot build with different settings`) the moment
+        # eval-time uses different flags chosen by the judge. The eval-time
+        # `cargo miri test` will do its own setup against the resolved
+        # MIRIFLAGS — costs ~2min per instance but is reliable.
         reqs_commands += [
-            # rustup self-update is noisy and unnecessary inside a fixed image
             "rustup set auto-self-update disable || true",
-            # `--profile minimal` avoids pulling rustfmt/clippy/docs we don't need
             "rustup toolchain install nightly --profile minimal --no-self-update",
             "rustup component add miri --toolchain nightly",
-            # Pre-fetch the Miri std sources so the eval-time `cargo miri setup`
-            # doesn't time out on a slow build node.
-            "cargo +nightly miri setup",
         ]
     return reqs_commands
 
