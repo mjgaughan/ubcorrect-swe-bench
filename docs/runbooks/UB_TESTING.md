@@ -168,3 +168,26 @@ the cached image.
   - timeout wrapping + build-check short-circuit present
 
 Run with `python -m unittest tests.test_ub_eval_script`.
+
+## Known issues / filterable false signals
+
+  - **Miri-vs-nightly ecosystem drift.** Some instance Cargo.locks pin
+    crates whose code no longer compiles under current nightly rustc
+    (e.g. ahash 0.8.3's removed `stdsimd` feature, time 0.3 vs
+    edition2024). The pipeline catches this in
+    `report["ub_testing"]["miri_invocation_succeeded"]: False`. The
+    bucketer counts these as `missing_in_*` rather than `regressed`
+    so they don't contribute to `patch_fails_correctness`. Same
+    problem affects the gold side, which means the diff just has no
+    data for those instances.
+  - **Miri-incompatible tests under isolation.** Tests that hit
+    `std::env`, real syscalls, FFI, threads on some platforms, etc.
+    fail under Miri even on stable. The differential framing handles
+    this naturally: if a test fails on BOTH gold and patch in the
+    same way, it lands in `both_failed`, not in `regressed`. Treat
+    `both_failed` as Miri-noise unless investigating one specifically.
+  - **Per-MIRIFLAGS sysroot rebuild.** Each unique flag set rebuilds
+    the Miri sysroot on first use, adding ~2 min per instance the
+    first time. Subsequent runs of the same flag set on the same
+    container reuse the cache. `MIRI_TIMEOUT_SEC` is the per-invocation
+    cap, default 3600s.
