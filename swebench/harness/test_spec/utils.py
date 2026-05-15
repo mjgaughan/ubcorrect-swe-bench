@@ -377,13 +377,20 @@ def make_miri_eval_block(test_commands: list[str]) -> list[str]:
     else:
         # e.g. specs that prefix RUSTFLAGS=-Awarnings cargo test ...; preserve env prefix.
         miri_invocation = base.replace("cargo test", "cargo +nightly miri test", 1)
-    # Ensure --no-fail-fast is present so per-test outcomes survive.
-    if "--no-fail-fast" not in miri_invocation:
-        # Insert before the `--` test-filter separator (if any).
-        if " -- " in miri_invocation:
-            miri_invocation = miri_invocation.replace(" -- ", " --no-fail-fast -- ", 1)
-        else:
-            miri_invocation += " --no-fail-fast"
+
+    # Helper: insert a flag *before* the `--` libtest separator, since
+    # everything after `--` is passed to the test binary, not to cargo.
+    def _insert_cargo_flag(cmd: str, flag: str) -> str:
+        if flag in cmd:
+            return cmd
+        if " -- " in cmd:
+            return cmd.replace(" -- ", f" {flag} -- ", 1)
+        return cmd + " " + flag
+
+    # Ensure --no-fail-fast is a cargo arg, not after `--`.
+    miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
+    # Build-only variant for the cheap sanity check below.
+    miri_build_check = _insert_cargo_flag(miri_invocation, "--no-run")
 
     safety_flags = " ".join(_MIRI_FLAGS_SAFETY)
     panic_flags = " ".join(_MIRI_FLAGS_PANIC)
@@ -403,10 +410,27 @@ def make_miri_eval_block(test_commands: list[str]) -> list[str]:
         # Still useful — Miri's default catches a lot. Without this guard
         # ub_testing would be a no-op on repos with no policy docs.
         'echo MIRI_FLAGS_RESOLVED="$__MIRI_FLAGS"',
-        # 3. Run miri. `|| true` so eval doesn't abort on Miri-reported
-        #    UB — we want per-test outcomes captured in the log for
-        #    downstream bucketing.
-        f'MIRIFLAGS="$__MIRI_FLAGS" {miri_invocation} 2>&1 || true',
+        # 3. Run miri.
+        # - `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
+        #   1h; override via env). Miri can take hours on big workspaces
+        #   with default settings; rather than letting that swallow the
+        #   harness timeout window for one instance, we kill the miri
+        #   invocation and let the per-test bucket be empty for this one.
+        # - `|| true` because timeout exits 124 on kill and miri exits
+        #   non-zero whenever any UB fires; either way we want the eval
+        #   script to continue so the markers around our block close.
+        ': "${MIRI_TIMEOUT_SEC:=3600}"',
+        # 4. Quick build sanity: `cargo miri test --no-run` is the cheap
+        #    "did this even compile under Miri" check. If it fails we
+        #    skip the actual run (saves time on dead-builds where the
+        #    real-tests phase already failed at compile too).
+        f'echo "[miri] build check (timeout=${{MIRI_TIMEOUT_SEC}}s)"',
+        f'if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS="$__MIRI_FLAGS" {miri_build_check} 2>&1; then',
+        f'  echo "[miri] build ok; running tests"',
+        f'  timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS="$__MIRI_FLAGS" {miri_invocation} 2>&1 || true',
+        f'else',
+        f'  echo "[miri] build failed or timed out; skipping test run"',
+        f'fi',
     ])
 
     return [
