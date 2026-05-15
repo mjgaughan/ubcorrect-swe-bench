@@ -92,12 +92,18 @@ class TestSpec:
     @property
     def env_image_key(self):
         """
-        The key for the environment image is based on the hash of the environment script list.
-        If the environment script list changes, the image will be rebuilt automatically.
+        The key for the environment image is based on the hash of the environment script list,
+        the docker_specs, and the env Dockerfile template body.
 
-        Note that old images are not automatically deleted, so consider cleaning up old images periodically.
+        Including the Dockerfile body matters when the template changes structurally (e.g.
+        adding `COPY setup_env.sh + RUN bash setup_env.sh` like the Rust env Dockerfile did
+        for ub_testing): the env_script_list itself can be unchanged but the resulting image
+        differs, and without this the cached image is silently reused.
+
+        Note that old images are not automatically deleted, so consider cleaning up old
+        images periodically.
         """
-        hash_key = str(self.env_script_list)
+        hash_key = str(self.env_script_list) + self.env_dockerfile
         if self.docker_specs != {}:
             hash_key += str(self.docker_specs)
         hash_object = hashlib.sha256()
