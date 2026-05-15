@@ -4,9 +4,15 @@ import re
 import shlex
 
 from swebench.harness.constants import (
+    DOC_JUDGE_PANIC_KEY,
+    DOC_JUDGE_UNSAFE_KEY,
+    END_DOC_JUDGE,
+    END_MIRI_OUTPUT,
     END_TEST_OUTPUT,
     MAP_REPO_VERSION_TO_SPECS,
     MAP_REPO_TO_EXT,
+    START_DOC_JUDGE,
+    START_MIRI_OUTPUT,
     START_TEST_OUTPUT,
 )
 from swebench.harness.utils import get_modified_files
@@ -236,7 +242,7 @@ def make_repo_script_list_common(
     return setup_commands
 
 
-def make_env_script_list_common(instance, specs, env_name) -> list:
+def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> list:
     """
     Creates the list of commands to set up the environment for testing.
     This is the setup script for the environment image.
@@ -246,6 +252,22 @@ def make_env_script_list_common(instance, specs, env_name) -> list:
         reqs_commands += [
             "apt-get update",
             f"apt-get install -y {' '.join(specs['apt-pkgs'])}",
+        ]
+    if ub_testing:
+        # The Miri-fuzzing oracle runs under `cargo +nightly miri test`,
+        # which requires the nightly toolchain + the miri component
+        # installed in the env image. We do this in env (not base) because
+        # the nightly install is large enough to want per-repo caching but
+        # not so unique-to-the-rust-base-image to belong there.
+        reqs_commands += [
+            # rustup self-update is noisy and unnecessary inside a fixed image
+            "rustup set auto-self-update disable || true",
+            # `--profile minimal` avoids pulling rustfmt/clippy/docs we don't need
+            "rustup toolchain install nightly --profile minimal --no-self-update",
+            "rustup component add miri --toolchain nightly",
+            # Pre-fetch the Miri std sources so the eval-time `cargo miri setup`
+            # doesn't time out on a slow build node.
+            "cargo +nightly miri setup",
         ]
     return reqs_commands
 
@@ -302,8 +324,97 @@ def make_eval_script_list_common(
         f": '{START_TEST_OUTPUT}'",
         *test_commands,
         f": '{END_TEST_OUTPUT}'",
-        reset_tests_command,
     ]
 
     documentation_info = None
+    if ub_testing:
+        eval_commands.extend(make_miri_eval_block(test_commands))
+    eval_commands.append(reset_tests_command)
     return eval_commands, documentation_info
+
+
+# Miri flag sets (see design.pptx slides 4 & 5).
+#
+# Slide 4 listed flags we don't use:
+#   * `-Zmiri-disable-isolation=false` — `disable-isolation` is value-less
+#     and *off* by default; leaving the default IS the way to detect OS-
+#     interaction issues, so we omit it.
+# Slide 5 listed flags we don't use:
+#   * `-Zmiri-detect-named-uninitialized-locals` — not a real Miri flag
+#     (Miri detects uninitialized reads by default; no opt-in needed).
+#   * `-Zmiri-preemption-rate=0` — sets the preemption probability to
+#     ZERO, which *serializes* threads and *hides* races. We want races
+#     to surface, so we leave the default.
+# Compiler-sanitizer (ASan) and the static lint sets (cargo-geiger,
+# clippy lints, Rudra) live in a separate static-checks lane outside
+# this in-container Miri runner.
+_MIRI_FLAGS_SAFETY = [
+    "-Zmiri-strict-provenance",
+    "-Zmiri-symbolic-alignment-check",
+    "-Zmiri-tree-borrows",
+]
+_MIRI_FLAGS_PANIC = [
+    "-Zmiri-symbolic-alignment-check",
+]
+
+
+def make_miri_eval_block(test_commands: list[str]) -> list[str]:
+    """Bash block: read dummy-judge results, pick MIRI flag set, run miri.
+
+    Runs *after* the regular test phase (whose output is between
+    START/END_TEST_OUTPUT) and emits its own START/END_MIRI_OUTPUT
+    markers so the grader can find this block independent of the regular
+    libtest log. `--no-fail-fast` is forwarded into the libtest harness
+    so a single failing test doesn't short-circuit the rest — we need
+    per-test outcomes for the differential bucketing downstream.
+    """
+    # Take the LAST test_command as the basis (matches the same scope
+    # the regular phase used; this is what _build_strict_test_cmds emits)
+    # and rewrite `cargo test ...` -> `cargo +nightly miri test ...`.
+    base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
+    if base.lstrip().startswith("cargo test"):
+        miri_invocation = "cargo +nightly miri test " + base.split("cargo test", 1)[1].lstrip()
+    else:
+        # e.g. specs that prefix RUSTFLAGS=-Awarnings cargo test ...; preserve env prefix.
+        miri_invocation = base.replace("cargo test", "cargo +nightly miri test", 1)
+    # Ensure --no-fail-fast is present so per-test outcomes survive.
+    if "--no-fail-fast" not in miri_invocation:
+        # Insert before the `--` test-filter separator (if any).
+        if " -- " in miri_invocation:
+            miri_invocation = miri_invocation.replace(" -- ", " --no-fail-fast -- ", 1)
+        else:
+            miri_invocation += " --no-fail-fast"
+
+    safety_flags = " ".join(_MIRI_FLAGS_SAFETY)
+    panic_flags = " ".join(_MIRI_FLAGS_PANIC)
+
+    # All under one bash block so we keep file-state and env vars contained.
+    judge_script = "\n".join([
+        # 1. Surface the dummy judge's verdicts to the test_output stream.
+        f"echo {DOC_JUDGE_UNSAFE_KEY}=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)",
+        f"echo {DOC_JUDGE_PANIC_KEY}=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)",
+        # 2. Build a flag set from the judge.
+        '__UNSAFE=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)',
+        '__PANIC=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)',
+        '__MIRI_FLAGS=""',
+        f'if [ "$__UNSAFE" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {safety_flags}"; fi',
+        f'if [ "$__PANIC" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {panic_flags}"; fi',
+        # If the judge didn't fire at all, run with default Miri (no flags).
+        # Still useful — Miri's default catches a lot. Without this guard
+        # ub_testing would be a no-op on repos with no policy docs.
+        'echo MIRI_FLAGS_RESOLVED="$__MIRI_FLAGS"',
+        # 3. Run miri. `|| true` so eval doesn't abort on Miri-reported
+        #    UB — we want per-test outcomes captured in the log for
+        #    downstream bucketing.
+        f'MIRIFLAGS="$__MIRI_FLAGS" {miri_invocation} 2>&1 || true',
+    ])
+
+    return [
+        f": '{START_DOC_JUDGE}'",
+        # quick provenance: what files did the judge see?
+        "cat .swebench_docs.txt 2>/dev/null || echo '(no doc list)'",
+        f": '{END_DOC_JUDGE}'",
+        f": '{START_MIRI_OUTPUT}'",
+        judge_script,
+        f": '{END_MIRI_OUTPUT}'",
+    ]

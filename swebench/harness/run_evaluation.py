@@ -45,7 +45,7 @@ from swebench.harness.docker_build import (
     close_logger,
     setup_logger,
 )
-from swebench.harness.grading import get_eval_report
+from swebench.harness.grading import get_eval_report, get_ub_log_eval
 from swebench.harness.reporting import make_run_report
 from swebench.harness.modal_eval import (
     run_instances_modal,
@@ -108,6 +108,14 @@ def run_instance(
             test_log_path=test_output_path,
             include_tests_status=True,
         )
+        # If the eval was run with --ub_testing the test_output also has a
+        # Miri block (between START_MIRI_OUTPUT/END_MIRI_OUTPUT). Attach the
+        # judge verdicts + per-test Miri status as a sub-key on the report so
+        # downstream diff_ub_reports can pick them up without re-parsing
+        # raw logs.
+        ub_log = get_ub_log_eval(test_spec, test_output_path)
+        if ub_log is not None:
+            report[instance_id]["ub_testing"] = ub_log
         # Write report to report.json
         with open(report_path, "w") as f:
             f.write(json.dumps(report, indent=4))
@@ -241,6 +249,10 @@ def run_instance(
             test_log_path=test_output_path,
             include_tests_status=True,
         )
+        # Attach ub_testing block if the test_output has a Miri section.
+        ub_log = get_ub_log_eval(test_spec, test_output_path)
+        if ub_log is not None:
+            report[instance_id]["ub_testing"] = ub_log
         logger.info(
             f"report: {report}\n"
             f"Result for {instance_id}: resolved: {report[instance_id]['resolved']}"
@@ -510,6 +522,7 @@ def main(
     rewrite_reports: bool,
     modal: bool,
     ub_testing: bool,
+    ub_baseline_run_id: str | None = None,
     instance_image_tag: str = "latest",
     env_image_tag: str = "latest",
     report_dir: str = ".",
@@ -602,6 +615,7 @@ def main(
         namespace,
         instance_image_tag,
         env_image_tag,
+        ub_baseline_run_id=ub_baseline_run_id,
     )
 
 
@@ -702,6 +716,17 @@ if __name__ == "__main__":
         type=str2bool,
         default=False,
         help="Enable undefined behavior testing for Rust instances",
+    )
+    parser.add_argument(
+        "--ub_baseline_run_id",
+        type=str,
+        default=None,
+        help=(
+            "Gold run_id to diff against for ub_testing. When set, the final "
+            "report includes per-instance regressed/preserved/progressed/"
+            "both_failed Miri-test buckets computed against the gold "
+            "patch's report.json files under logs/run_evaluation/<this id>/gold/."
+        ),
     )
 
     # Modal execution args

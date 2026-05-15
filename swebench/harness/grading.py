@@ -2,6 +2,10 @@ from typing import Any
 
 from swebench.harness.constants import (
     APPLY_PATCH_FAIL,
+    DOC_JUDGE_PANIC_KEY,
+    DOC_JUDGE_UNSAFE_KEY,
+    END_DOC_JUDGE,
+    END_MIRI_OUTPUT,
     END_TEST_OUTPUT,
     FAIL_ONLY_REPOS,
     FAIL_TO_FAIL,
@@ -12,6 +16,8 @@ from swebench.harness.constants import (
     PASS_TO_FAIL,
     PASS_TO_PASS,
     RESET_FAILED,
+    START_DOC_JUDGE,
+    START_MIRI_OUTPUT,
     START_TEST_OUTPUT,
     TESTS_ERROR,
     TESTS_TIMEOUT,
@@ -21,6 +27,56 @@ from swebench.harness.constants import (
 )
 from swebench.harness.test_spec.test_spec import TestSpec
 from swebench.harness.log_parsers import MAP_REPO_TO_PARSER
+
+
+# MARK: UB-testing log helpers
+
+
+def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
+    """Extract the ub_testing/Miri block from a per-instance log file.
+
+    Returns None when the markers aren't present (normal run, no
+    --ub_testing). Otherwise returns:
+
+        {
+          "judge": {"unsafe": bool, "panic": bool, "miri_flags": str},
+          "miri_tests_status": {test_name: TestStatus.value, ...},
+          "miri_invocation_succeeded": bool,
+        }
+
+    `miri_tests_status` is parsed with the same per-repo cargo parser
+    used for regular tests; Miri's libtest output is byte-compatible.
+    """
+    try:
+        with open(log_fp) as f:
+            content = f.read()
+    except OSError:
+        return None
+    if START_MIRI_OUTPUT not in content or END_MIRI_OUTPUT not in content:
+        return None
+
+    miri_section = content.split(START_MIRI_OUTPUT, 1)[1].split(END_MIRI_OUTPUT, 1)[0]
+
+    judge = {"unsafe": False, "panic": False, "miri_flags": ""}
+    for line in miri_section.splitlines():
+        s = line.strip()
+        if s.startswith(f"{DOC_JUDGE_UNSAFE_KEY}="):
+            judge["unsafe"] = s.split("=", 1)[1].strip().lower() == "true"
+        elif s.startswith(f"{DOC_JUDGE_PANIC_KEY}="):
+            judge["panic"] = s.split("=", 1)[1].strip().lower() == "true"
+        elif s.startswith("MIRI_FLAGS_RESOLVED="):
+            judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"')
+
+    parser = MAP_REPO_TO_PARSER.get(test_spec.repo)
+    miri_status = parser(miri_section, test_spec) if parser else {}
+
+    invocation_succeeded = "test result:" in miri_section
+
+    return {
+        "judge": judge,
+        "miri_tests_status": miri_status,
+        "miri_invocation_succeeded": invocation_succeeded,
+    }
 
 
 # MARK: Utility functions

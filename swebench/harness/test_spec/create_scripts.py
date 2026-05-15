@@ -28,7 +28,7 @@ def make_repo_script_list(
     return func(specs, repo, repo_directory, base_commit, env_name, ub_testing)
 
 
-def make_env_script_list(instance, specs, env_name) -> list:
+def make_env_script_list(instance, specs, env_name, ub_testing=False) -> list:
     """
     Creates the list of commands to set up the environment for testing.
     This is the setup script for the environment image.
@@ -37,6 +37,9 @@ def make_env_script_list(instance, specs, env_name) -> list:
     func = {
         "py": make_env_script_list_py,
     }.get(ext, make_env_script_list_common)
+    # only the rust common impl supports ub_testing today
+    if func is make_env_script_list_common:
+        return func(instance, specs, env_name, ub_testing=ub_testing)
     return func(instance, specs, env_name)
 
 

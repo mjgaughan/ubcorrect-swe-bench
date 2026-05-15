@@ -256,7 +256,7 @@ def make_test_spec(
     repo_script_list = make_repo_script_list(
         specs, repo, repo_directory, base_commit, env_name, ub_testing
     )
-    env_script_list = make_env_script_list(instance, specs, env_name)
+    env_script_list = make_env_script_list(instance, specs, env_name, ub_testing=ub_testing)
     # Propagate benchmark into a shallow instance copy so that get_test_cmds
     # (called inside make_eval_script_list) can apply the same benchmark-scoped
     # lookup without needing its own benchmark parameter.
