@@ -108,13 +108,12 @@ def get_logs_eval(test_spec: TestSpec, log_fp: str) -> tuple[dict[str, str], boo
     version = test_spec.version
     log_parser = MAP_REPO_TO_PARSER[repo]
     repo_specs = MAP_REPO_VERSION_TO_SPECS[repo]
-    instance_suffix = test_spec.instance_id.rsplit("-", 1)[-1] if "-" in test_spec.instance_id else None
-    if instance_suffix in repo_specs:
-        specs = repo_specs[instance_suffix]
-    elif version in repo_specs:
-        specs = repo_specs[version]
-    else:
-        specs = repo_specs[None]
+    # Use the shared resolver so per-instance-factory specs (e.g. axum's,
+    # which derives test_cmd from the instance's Cargo.lock fixture instead
+    # of a PR-keyed table) get evaluated here too.
+    from swebench.harness.constants.rust import resolve_spec
+    pseudo_instance = {"instance_id": test_spec.instance_id, "version": version}
+    specs = resolve_spec(repo_specs, pseudo_instance)
     test_cmd = specs["test_cmd"]
     if isinstance(test_cmd, list):
         test_cmd = test_cmd[-1]
