@@ -218,6 +218,7 @@ def get_env_configs_to_build(
     namespace: str = None,
     instance_image_tag: str = None,
     env_image_tag: str = None,
+    ub_testing: bool = False,
 ):
     """
     Returns a dictionary of image names to build scripts and dockerfiles for environment images.
@@ -234,6 +235,7 @@ def get_env_configs_to_build(
         namespace=namespace,
         instance_image_tag=instance_image_tag,
         env_image_tag=env_image_tag,
+        ub_testing=ub_testing,
     )
 
     for test_spec in test_specs:
@@ -275,6 +277,7 @@ def build_env_images(
     namespace: str = None,
     instance_image_tag: str = None,
     env_image_tag: str = None,
+    ub_testing: bool = False,
 ):
     """
     Builds the environment images required for the dataset if they do not already exist.
@@ -294,6 +297,7 @@ def build_env_images(
                 namespace=namespace,
                 instance_image_tag=instance_image_tag,
                 env_image_tag=env_image_tag,
+                ub_testing=ub_testing,
             )
         }
         for key in env_image_keys:
@@ -302,7 +306,8 @@ def build_env_images(
         client, dataset, force_rebuild, namespace, instance_image_tag, env_image_tag
     )
     configs_to_build = get_env_configs_to_build(
-        client, dataset, namespace, instance_image_tag, env_image_tag
+        client, dataset, namespace, instance_image_tag, env_image_tag,
+        ub_testing=ub_testing,
     )
     if len(configs_to_build) == 0:
         print("No environment images need to be built.")

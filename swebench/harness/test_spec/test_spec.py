@@ -161,6 +161,7 @@ def get_test_specs_from_dataset(
     instance_image_tag: str = LATEST,
     env_image_tag: str = LATEST,
     benchmark: Optional[str] = None,
+    ub_testing: bool = False,
 ) -> list[TestSpec]:
     """
     Idempotent function that converts a list of SWEbenchInstance objects to a list of TestSpec objects.
@@ -169,7 +170,14 @@ def get_test_specs_from_dataset(
         return cast(list[TestSpec], dataset)
     return list(
         map(
-            lambda x: make_test_spec(x, namespace, instance_image_tag, env_image_tag, benchmark=benchmark),
+            lambda x: make_test_spec(
+                x,
+                namespace,
+                instance_image_tag,
+                env_image_tag,
+                benchmark=benchmark,
+                ub_testing=ub_testing,
+            ),
             cast(list[SWEbenchInstance], dataset),
         )
     )

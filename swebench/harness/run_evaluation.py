@@ -587,6 +587,7 @@ def main(
                 namespace,
                 instance_image_tag,
                 env_image_tag,
+                ub_testing=ub_testing,
             )
         run_instances(
             predictions,
