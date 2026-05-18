@@ -31,7 +31,6 @@ def get_test_cmds(instance) -> list:
     from swebench.harness.constants.rust import (
         MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST,
         SPECS_RUSTBENCH_GENERIC,
-        resolve_spec,
     )
     repo = instance["repo"]
     benchmark = instance.get("benchmark")
@@ -42,7 +41,15 @@ def get_test_cmds(instance) -> list:
         _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
     if _repo_specs is None:
         _repo_specs = SPECS_RUSTBENCH_GENERIC
-    spec = resolve_spec(_repo_specs, instance)
+    version = instance.get("version", None)
+    instance_id = instance.get("instance_id", "")
+    instance_suffix = instance_id.rsplit("-", 1)[-1] if "-" in instance_id else None
+    if version in _repo_specs:
+        spec = _repo_specs[version]
+    elif instance_suffix in _repo_specs:
+        spec = _repo_specs[instance_suffix]
+    else:
+        spec = _repo_specs[None]
     test_cmd = spec["test_cmd"]
     return [test_cmd] if isinstance(test_cmd, str) else test_cmd
 

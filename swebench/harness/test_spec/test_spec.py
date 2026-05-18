@@ -250,7 +250,6 @@ def make_test_spec(
     from swebench.harness.constants.rust import (
         MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST,
         SPECS_RUSTBENCH_GENERIC,
-        resolve_spec,
     )
     _repo_specs = None
     if benchmark:
@@ -259,7 +258,12 @@ def make_test_spec(
         _repo_specs = MAP_REPO_VERSION_TO_SPECS.get(repo)
     if _repo_specs is None:
         _repo_specs = SPECS_RUSTBENCH_GENERIC
-    specs = resolve_spec(_repo_specs, instance)
+    if version in _repo_specs:
+        specs = _repo_specs[version]
+    elif instance_suffix in _repo_specs:
+        specs = _repo_specs[instance_suffix]
+    else:
+        specs = _repo_specs[None]
 
     docker_specs = specs.get("docker_specs", {})
 

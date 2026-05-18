@@ -2,51 +2,14 @@ from pathlib import Path
 
 from swebench.harness.constants import rustsb_constants
 
-FIXTURES_DIR = Path(__file__).parent / "fixtures"
-
 
 def _write_cargo_lock_script(filename: str) -> list[str]:
     """Generate pre_install commands to write Cargo.lock from fixtures."""
-    cargo_lock_content = (FIXTURES_DIR / filename).read_text()
+    fixtures_dir = Path(__file__).parent / "fixtures"
+    cargo_lock_content = (fixtures_dir / filename).read_text()
     return [
         f"cat > Cargo.lock <<'EOF_CARGO_LOCK'\n{cargo_lock_content}\nEOF_CARGO_LOCK"
     ]
-
-
-def _find_cargo_lock_fixture(instance_id: str) -> str | None:
-    """Look up a Cargo.lock fixture for this instance by file name.
-
-    Naming convention is `<owner>__<repo>-<pr>.Cargo.lock` and matches
-    the swe-bench instance_id, so we don't need a per-PR table — just
-    a file in the fixtures dir.
-    """
-    if not instance_id:
-        return None
-    candidate = FIXTURES_DIR / f"{instance_id}.Cargo.lock"
-    return candidate.name if candidate.exists() else None
-
-
-def resolve_spec(repo_specs: dict, instance: dict | None = None) -> dict:
-    """Pick the right spec dict for an instance from a per-repo map.
-
-    Lookup precedence: row's `version` -> instance-suffix (PR number) ->
-    None. The resolved value may be either a static dict (the original
-    shape) or a callable that derives a dict from the instance (used by
-    repos that don't want a per-PR table — see _axum_spec_factory).
-    """
-    instance = instance or {}
-    version = instance.get("version")
-    iid = instance.get("instance_id", "")
-    suffix = iid.rsplit("-", 1)[-1] if "-" in iid else None
-    if version is not None and version in repo_specs:
-        chosen = repo_specs[version]
-    elif suffix is not None and suffix in repo_specs:
-        chosen = repo_specs[suffix]
-    else:
-        chosen = repo_specs[None]
-    if callable(chosen):
-        chosen = chosen(instance)
-    return chosen
 
 
 _TEST_CARGO = "cargo test --no-fail-fast --all-features"
@@ -449,56 +412,71 @@ NUSHELL_SPECS = {
     },
 }
 
-def _axum_spec_factory(instance: dict | None = None) -> dict:
-    """Derive an axum spec from instance content, no PR-number table.
-
-    Was a PR-keyed dict that hand-coded:
-      * rust_version (always 1.83 for axum 0.6 era)
-      * RUSTFLAGS=-Awarnings (silence post-1.83 warnings on older code)
-      * --package axum --lib (axum is a workspace; lib of the axum crate
-        is where every selected PR's tests live)
-      * a Cargo.lock fixture by PR number
-      * --locked when a fixture was present
-      * per-PR libtest filter (e.g. `-- routing::tests::fallback`)
-
-    Each of those is either fully derivable from the instance or no
-    longer needed:
-
-      * rust_version: 1.83 is the right default for the axum 0.x era;
-        no PR-specific choice, so it's a per-repo constant not a per-PR
-        table. (Once we plumb dated nightly toolchains a la Matt's
-        proposal this will get smarter.)
-      * RUSTFLAGS: universal silencing of warnings is harmless and was
-        the same for every PR.
-      * --package + --lib: the package name is the repo name; lib scope
-        is the universal default. Both the same for every PR.
-      * Cargo.lock fixture: auto-discovered by filename pattern
-        `<instance_id>.Cargo.lock` in fixtures/. No table needed.
-      * --locked: enabled iff a fixture exists, computed at factory time.
-      * Per-PR test filter: dropped. The strict-tests transform in
-        test_spec/utils.py already filters by F2P/P2P names from the
-        instance record.
-    """
-    instance_id = (instance or {}).get("instance_id", "") if instance else ""
-    lock_fixture = _find_cargo_lock_fixture(instance_id)
-    spec: dict[str, object] = {"docker_specs": {"rust_version": "1.83"}}
-    locked_flag = ""
-    if lock_fixture:
-        spec["pre_install"] = _write_cargo_lock_script(lock_fixture)
-        locked_flag = " --locked"
-    spec["install"] = [
-        f"RUSTFLAGS=-Awarnings cargo test{locked_flag} --package axum --lib --no-run --no-fail-fast"
-    ]
-    spec["test_cmd"] = [
-        f"RUSTFLAGS=-Awarnings cargo test{locked_flag} --package axum --lib --no-fail-fast"
-    ]
-    return spec
-
-
-# The repo-level entry is a callable that the spec resolver invokes per
-# instance. Same shape (`{None: ...}`) the rest of MAP_REPO_VERSION_TO_SPECS_RUST
-# uses, but the None-value is a function instead of a dict.
-AXUM_SPECS: dict[None | str, object] = {None: _axum_spec_factory}
+AXUM_SPECS = {
+    "2096": {
+        "docker_specs": {"rust_version": "1.83"},
+        # Without a committed Cargo.lock, Cargo resolves transitive dependencies to their latest
+        # semver-compatible versions, which may have raised their Minimum Supported Rust Version
+        # (MSRV) above our Rust version. We use a fixed Cargo.lock to pin all dependency versions
+        # and avoid MSRV conflicts.
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-2096.Cargo.lock"),
+        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib --no-run"],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --lib -- routing::tests::fallback"
+        ],
+    },
+    "1934": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-1934.Cargo.lock"),
+        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib --no-run"],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --lib -- routing::tests::fallback"
+        ],
+    },
+    # All tests for 1730 are PASS_TO_PASS since it tests compilation
+    "1730": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-1730.Cargo.lock"),
+        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib --no-run"],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --lib -- routing::tests::mod state"
+        ],
+    },
+    "1119": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-1119.Cargo.lock"),
+        "install": [
+            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib slash --no-run"
+        ],
+        "test_cmd": ["RUSTFLAGS=-Awarnings cargo test --package axum --lib slash"],
+    },
+    "734": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-734.Cargo.lock"),
+        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib --no-run"],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --lib -- routing::tests::head"
+        ],
+    },
+    "691": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-691.Cargo.lock"),
+        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib --no-run"],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --lib -- routing::tests::nest::nesting_router_at_root --exact"
+        ],
+    },
+    "682": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-682.Cargo.lock"),
+        "install": [
+            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib trailing --no-run"
+        ],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --lib trailing -- with_trailing_slash_post without_trailing_slash_post"
+        ],
+    },
+}
 
 # ===========================================================================
 # Specs from Rust-SWE-Bench (semver-versioned instances)
@@ -946,12 +924,24 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "denoland/deno": _adapt_rustsb_specs(rustsb_constants.SPECS_DENO),
 }
 RUST_SWE_BENCH_SPECS.update({
-    # Same per-instance factory as the rscore axum entry. AXUM_SPECS is
-    # `{None: _axum_spec_factory}`; the factory auto-detects a
-    # Cargo.lock fixture for the specific instance (so axum-682 +
-    # axum-1934 still get their lockfiles + --locked) and returns the
-    # same shape for every other axum PR. No per-PR-number keying here.
-    "tokio-rs/axum": AXUM_SPECS,
+    # Pull in AXUM_SPECS so the 2 rust-sb axum instances whose PR numbers
+    # match (682, 1934) get the hand-tuned specs via instance_suffix
+    # lookup. The remaining 17 axum instances need a None fallback that
+    # avoids `--workspace --all-targets`: axum's workspace contains
+    # examples like `rest-grpc-multiplex` that depend on `protoc` which
+    # isn't in the rust base image. Restrict to `-p axum` (lib + bins +
+    # tests of just the axum crate) so we don't pull example deps.
+    "tokio-rs/axum": {
+        **AXUM_SPECS,
+        None: {
+            "docker_specs": {"rust_version": "1.88"},
+            # --all-features pulls in optional dev-deps like `headers`
+            # that older axum versions only declare under feature gates
+            # (axum-529 v0.3 fails without it: "unresolved import `headers`").
+            "install": ["cargo test -p axum --all-features --no-run --no-fail-fast"],
+            "test_cmd": ["cargo test -p axum --all-features --no-fail-fast"],
+        },
+    },
     "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
     "nushell/nushell": NUSHELL_SPECS,
 })
