@@ -126,19 +126,19 @@ class TestUbEvalScript(unittest.TestCase):
 
     def test_rustflags_env_prefix_preserved(self):
         """When the base test_cmd has a `RUSTFLAGS=-Awarnings ` prefix,
-        the rewritten miri command keeps it."""
+        the rewritten miri command keeps it (toolchain is the $__NIGHTLY_TC var)."""
         cmd = make_miri_eval_block(["RUSTFLAGS=-Awarnings cargo test --package axum --lib"])
         joined = "\n".join(cmd)
-        self.assertIn("RUSTFLAGS=-Awarnings cargo +nightly miri test", joined)
+        self.assertIn("RUSTFLAGS=-Awarnings cargo +$__NIGHTLY_TC miri test", joined)
 
     def test_workspace_test_cmd_picks_up_miri(self):
         """Generic spec's `cargo test --workspace --all-targets --no-fail-fast`
-        gets rewritten to `cargo +nightly miri test --workspace --all-targets --no-fail-fast`."""
+        gets rewritten to use `cargo +$__NIGHTLY_TC miri test` (dated nightly)."""
         cmd = make_miri_eval_block(
             ["cargo test --workspace --all-targets --no-fail-fast"]
         )
         joined = "\n".join(cmd)
-        self.assertIn("cargo +nightly miri test --workspace --all-targets", joined)
+        self.assertIn("cargo +$__NIGHTLY_TC miri test --workspace --all-targets", joined)
 
     # --- miri flag selection logic --------------------------------------
 
@@ -182,6 +182,26 @@ class TestUbEvalScript(unittest.TestCase):
         run_lines = [l for l in flat if "miri test" in l and "--no-run" not in l and "timeout" in l]
         self.assertEqual(len(no_run_lines), 1, f"expected exactly 1 build-check line, got {no_run_lines}")
         self.assertGreaterEqual(len(run_lines), 1, "expected at least one real-run line")
+
+    # --- dated nightly toolchain resolution --------------------------------
+
+    def test_dated_nightly_resolution(self):
+        """eval block resolves nightly toolchain from the base commit's date
+        and falls back to plain `nightly` if the dated channel is unavailable."""
+        cmd = make_miri_eval_block(["cargo test"])
+        joined = "\n".join(cmd)
+        # Must derive the date from the already-cloned repo, not a network call.
+        self.assertIn("git log -1 --format=%cd --date=format:%Y-%m-%d", joined)
+        # Must try to install the dated toolchain.
+        self.assertIn('__NIGHTLY_TC="nightly-$__COMMIT_DATE"', joined)
+        self.assertIn("rustup toolchain install", joined)
+        # Must fall back to plain nightly on failure.
+        self.assertIn('__NIGHTLY_TC="nightly"', joined)
+        # Cargo invocations must use the shell variable, not a hardcoded channel.
+        self.assertIn("cargo +$__NIGHTLY_TC miri test", joined)
+        self.assertNotIn("cargo +nightly miri test", joined)
+        # Must emit the resolved toolchain name for audit logging.
+        self.assertIn("MIRI_NIGHTLY_TC=", joined)
 
 
 if __name__ == "__main__":

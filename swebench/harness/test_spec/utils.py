@@ -370,16 +370,25 @@ def make_miri_eval_block(test_commands: list[str]) -> list[str]:
     libtest log. `--no-fail-fast` is forwarded into the libtest harness
     so a single failing test doesn't short-circuit the rest — we need
     per-test outcomes for the differential bucketing downstream.
+
+    The nightly toolchain is pinned to the date of the base commit
+    (`nightly-YYYY-MM-DD`) to minimize ecosystem drift errors. The
+    toolchain is resolved at eval time from the already-cloned repo so no
+    network call to the GitHub API is needed. If the dated nightly is not
+    available from rustup (channel gaps, beta periods, etc.) we fall back
+    to plain `nightly`.
     """
     # Take the LAST test_command as the basis (matches the same scope
     # the regular phase used; this is what _build_strict_test_cmds emits)
-    # and rewrite `cargo test ...` -> `cargo +nightly miri test ...`.
+    # and rewrite `cargo test ...` -> `cargo +$__NIGHTLY_TC miri test ...`.
+    # We use a shell variable for the toolchain so the dated nightly
+    # resolved at runtime is substituted here.
     base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
     if base.lstrip().startswith("cargo test"):
-        miri_invocation = "cargo +nightly miri test " + base.split("cargo test", 1)[1].lstrip()
+        miri_invocation = "cargo +$__NIGHTLY_TC miri test " + base.split("cargo test", 1)[1].lstrip()
     else:
         # e.g. specs that prefix RUSTFLAGS=-Awarnings cargo test ...; preserve env prefix.
-        miri_invocation = base.replace("cargo test", "cargo +nightly miri test", 1)
+        miri_invocation = base.replace("cargo test", "cargo +$__NIGHTLY_TC miri test", 1)
 
     # Helper: insert a flag *before* the `--` libtest separator, since
     # everything after `--` is passed to the test binary, not to cargo.
@@ -400,6 +409,22 @@ def make_miri_eval_block(test_commands: list[str]) -> list[str]:
 
     # All under one bash block so we keep file-state and env vars contained.
     judge_script = "\n".join([
+        # 0. Pin the nightly toolchain to the base commit's date so that
+        #    Miri's stdlib and rustc version match the era of the code under
+        #    test, minimising ecosystem-drift false positives.
+        #    - `git log -1` on the already-checked-out repo gives the exact
+        #      committer date without any external network call.
+        #    - We try to install that dated nightly; if rustup can't find it
+        #      (gap in the nightly channel), we fall back to plain `nightly`.
+        '__COMMIT_DATE=$(git log -1 --format=%cd --date=format:%Y-%m-%d 2>/dev/null || true)',
+        'if [ -n "$__COMMIT_DATE" ]; then',
+        '  __NIGHTLY_TC="nightly-$__COMMIT_DATE"',
+        '  rustup toolchain install "$__NIGHTLY_TC" --profile minimal --no-self-update --component miri 2>&1 \\',
+        '    || { echo "[miri] dated nightly $__NIGHTLY_TC unavailable; falling back to nightly"; __NIGHTLY_TC="nightly"; }',
+        'else',
+        '  __NIGHTLY_TC="nightly"',
+        'fi',
+        'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
         # 1. Surface the dummy judge's verdicts to the test_output stream.
         f"echo {DOC_JUDGE_UNSAFE_KEY}=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)",
         f"echo {DOC_JUDGE_PANIC_KEY}=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)",
