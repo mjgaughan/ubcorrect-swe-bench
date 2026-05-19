@@ -47,6 +47,7 @@ class TestSpec:
     base_image_tag: str = LATEST
     env_image_tag: str = LATEST
     instance_image_tag: str = LATEST
+    documentation_info: str = None
 
     @property
     def setup_env_script(self):
@@ -91,12 +92,18 @@ class TestSpec:
     @property
     def env_image_key(self):
         """
-        The key for the environment image is based on the hash of the environment script list.
-        If the environment script list changes, the image will be rebuilt automatically.
+        The key for the environment image is based on the hash of the environment script list,
+        the docker_specs, and the env Dockerfile template body.
 
-        Note that old images are not automatically deleted, so consider cleaning up old images periodically.
+        Including the Dockerfile body matters when the template changes structurally (e.g.
+        adding `COPY setup_env.sh + RUN bash setup_env.sh` like the Rust env Dockerfile did
+        for ub_testing): the env_script_list itself can be unchanged but the resulting image
+        differs, and without this the cached image is silently reused.
+
+        Note that old images are not automatically deleted, so consider cleaning up old
+        images periodically.
         """
-        hash_key = str(self.env_script_list)
+        hash_key = str(self.env_script_list) + self.env_dockerfile
         if self.docker_specs != {}:
             hash_key += str(self.docker_specs)
         hash_object = hashlib.sha256()
@@ -160,6 +167,7 @@ def get_test_specs_from_dataset(
     instance_image_tag: str = LATEST,
     env_image_tag: str = LATEST,
     benchmark: Optional[str] = None,
+    ub_testing: bool = False,
 ) -> list[TestSpec]:
     """
     Idempotent function that converts a list of SWEbenchInstance objects to a list of TestSpec objects.
@@ -168,7 +176,14 @@ def get_test_specs_from_dataset(
         return cast(list[TestSpec], dataset)
     return list(
         map(
-            lambda x: make_test_spec(x, namespace, instance_image_tag, env_image_tag, benchmark=benchmark),
+            lambda x: make_test_spec(
+                x,
+                namespace,
+                instance_image_tag,
+                env_image_tag,
+                benchmark=benchmark,
+                ub_testing=ub_testing,
+            ),
             cast(list[SWEbenchInstance], dataset),
         )
     )
@@ -182,6 +197,7 @@ def make_test_spec(
     instance_image_tag: str = LATEST,
     arch: str = "x86_64",
     benchmark: Optional[str] = None,
+    ub_testing: bool = False,
 ) -> TestSpec:
     if isinstance(instance, TestSpec):
         return instance
@@ -252,15 +268,21 @@ def make_test_spec(
     docker_specs = specs.get("docker_specs", {})
 
     repo_script_list = make_repo_script_list(
-        specs, repo, repo_directory, base_commit, env_name
+        specs, repo, repo_directory, base_commit, env_name, ub_testing
     )
-    env_script_list = make_env_script_list(instance, specs, env_name)
+    env_script_list = make_env_script_list(instance, specs, env_name, ub_testing=ub_testing)
     # Propagate benchmark into a shallow instance copy so that get_test_cmds
     # (called inside make_eval_script_list) can apply the same benchmark-scoped
     # lookup without needing its own benchmark parameter.
     _instance_for_eval = {**instance, "benchmark": benchmark} if benchmark else instance
-    eval_script_list = make_eval_script_list(
-        _instance_for_eval, specs, env_name, repo_directory, base_commit, test_patch
+    eval_script_list, documentation_info = make_eval_script_list(
+        _instance_for_eval,
+        specs,
+        env_name,
+        repo_directory,
+        base_commit,
+        test_patch,
+        ub_testing,
     )
     return TestSpec(
         instance_id=instance_id,
@@ -278,4 +300,5 @@ def make_test_spec(
         base_image_tag=base_image_tag,
         env_image_tag=env_image_tag,
         instance_image_tag=instance_image_tag,
+        documentation_info=documentation_info,
     )

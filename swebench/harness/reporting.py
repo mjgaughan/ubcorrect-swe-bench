@@ -22,6 +22,7 @@ def make_run_report(
     namespace: str = None,
     instance_image_tag: str = "latest",
     env_image_tag: str = "latest",
+    ub_baseline_run_id: Optional[str] = None,
 ) -> Path:
     """
     Make a final evaluation and run report of the instances that have been run.
@@ -141,6 +142,56 @@ def make_run_report(
         "error_ids": list(sorted(error_ids)),
         "schema_version": 2,
     }
+
+    # UB-testing roll-up: if a gold baseline run_id was supplied, for each
+    # instance whose patch-side report includes a `ub_testing` block, look
+    # up the same instance under the gold baseline run dir and compute
+    # regressed/preserved/progressed/both_failed via diff_ub_reports.
+    if ub_baseline_run_id is not None:
+        from tools.diff_ub_reports import diff as _diff_ub  # local import to keep harness optional dep
+        ub_summary: dict = {}
+        patch_regression_ids: set[str] = set()
+        for instance_id in completed_ids:
+            prediction = predictions[instance_id]
+            patch_report_path = (
+                RUN_EVALUATION_LOG_DIR
+                / run_id
+                / prediction[KEY_MODEL].replace("/", "__")
+                / instance_id
+                / LOG_REPORT
+            )
+            gold_report_path = (
+                RUN_EVALUATION_LOG_DIR
+                / ub_baseline_run_id
+                / "gold"
+                / instance_id
+                / LOG_REPORT
+            )
+            if not (patch_report_path.exists() and gold_report_path.exists()):
+                continue
+            try:
+                with open(patch_report_path) as f:
+                    patch_rep = json.load(f)
+                with open(gold_report_path) as f:
+                    gold_rep = json.load(f)
+                # Only diff if both sides actually emitted a ub_testing block.
+                if not (
+                    patch_rep[instance_id].get("ub_testing")
+                    and gold_rep[instance_id].get("ub_testing")
+                ):
+                    continue
+                d = _diff_ub(gold_rep, patch_rep)
+                ub_summary[instance_id] = d
+                if d["patch_fails_correctness"]:
+                    patch_regression_ids.add(instance_id)
+            except Exception as e:
+                ub_summary[instance_id] = {"_error": str(e)}
+        if ub_summary:
+            report["ub_baseline_run_id"] = ub_baseline_run_id
+            report["ub_instances_with_diff"] = len(ub_summary)
+            report["ub_patch_regressed_count"] = len(patch_regression_ids)
+            report["ub_patch_regressed_ids"] = sorted(patch_regression_ids)
+            report["ub_per_instance"] = ub_summary
     if not client:
         report.update(
             {

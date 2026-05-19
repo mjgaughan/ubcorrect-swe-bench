@@ -90,6 +90,14 @@ TESTS_TIMEOUT = ">>>>> Tests Timed Out"
 START_TEST_OUTPUT = ">>>>> Start Test Output"
 END_TEST_OUTPUT = ">>>>> End Test Output"
 
+# UB-testing pipeline markers (emitted only when --ub_testing).
+START_MIRI_OUTPUT = ">>>>> Start Miri Output"
+END_MIRI_OUTPUT = ">>>>> End Miri Output"
+START_DOC_JUDGE = ">>>>> Start Doc Judge"
+END_DOC_JUDGE = ">>>>> End Doc Judge"
+DOC_JUDGE_UNSAFE_KEY = "DOC_JUDGE_UNSAFE"
+DOC_JUDGE_PANIC_KEY = "DOC_JUDGE_PANIC"
+
 
 # Constants - Patch Types
 class PatchType(Enum):

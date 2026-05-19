@@ -86,13 +86,13 @@ def get_download_img_commands(instance) -> list:
 
 # MARK: Script Creation Functions
 def make_eval_script_list_js(
-    instance, specs, env_name, repo_directory, base_commit, test_patch
-) -> list:
+    instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
+) -> tuple[list[str], None]:
     """
     Applies the test patch and runs the tests.
     """
-    eval_commands = make_eval_script_list_common(
-        instance, specs, env_name, repo_directory, base_commit, test_patch
+    eval_commands, documentation_info = make_eval_script_list_common(
+        instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing
     )
     # Insert downloading right after reset command
     eval_commands[4:4] = get_download_img_commands(instance)
@@ -102,4 +102,4 @@ def make_eval_script_list_js(
         idx_start_test_out = eval_commands.index(f": '{START_TEST_OUTPUT}'")
         idx_end_test_out = eval_commands.index(f": '{END_TEST_OUTPUT}'")
         eval_commands[idx_start_test_out + 1 : idx_end_test_out] = test_commands
-    return eval_commands
+    return eval_commands, documentation_info

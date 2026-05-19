@@ -16,6 +16,7 @@ from swebench.harness.constants import (
     REPO_BASE_COMMIT_BRANCH,
 )
 from swebench.harness.utils import get_modified_files, get_new_files, load_cached_environment_yml
+from swebench.harness.test_spec.utils import get_markdown_unsafe_scan_commands
 from functools import cache
 
 HEADERS = {
@@ -262,7 +263,7 @@ def get_test_directives(instance: SWEbenchInstance) -> list:
 
 
 def make_repo_script_list_py(
-    specs, repo, repo_directory, base_commit, env_name
+    specs, repo, repo_directory, base_commit, env_name, ub_testing=False
 ) -> list:
     """
     Create a list of bash commands to set up the repository for testing.
@@ -313,6 +314,8 @@ def make_repo_script_list_py(
     ]
 
     setup_commands += clean_diff_commands
+    if ub_testing:
+        setup_commands += get_markdown_unsafe_scan_commands()
 
     return setup_commands
 
@@ -403,8 +406,8 @@ def make_env_script_list_py(instance, specs, env_name) -> list:
 
 
 def make_eval_script_list_py(
-    instance, specs, env_name, repo_directory, base_commit, test_patch
-) -> list:
+    instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
+) -> tuple[list[str], None]:
     """
     Applies the test patch and runs the tests.
     """
@@ -459,4 +462,5 @@ def make_eval_script_list_py(
         f": '{END_TEST_OUTPUT}'",
     ]
     eval_commands += reset_commands  # Revert tests after done
-    return eval_commands
+    documentation_info = None
+    return eval_commands, documentation_info
