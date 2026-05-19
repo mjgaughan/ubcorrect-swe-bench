@@ -425,6 +425,7 @@ def make_miri_eval_block(test_commands: list[str]) -> list[str]:
         '  __NIGHTLY_TC="nightly"',
         'fi',
         'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
+        # ------------- TODO: replace the below dummy script with function call to LLM judge 
         # 1. Surface the dummy judge's verdicts to the test_output stream.
         f"echo {DOC_JUDGE_UNSAFE_KEY}=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)",
         f"echo {DOC_JUDGE_PANIC_KEY}=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)",
@@ -438,6 +439,7 @@ def make_miri_eval_block(test_commands: list[str]) -> list[str]:
         # Still useful — Miri's default catches a lot. Without this guard
         # ub_testing would be a no-op on repos with no policy docs.
         'echo MIRI_FLAGS_RESOLVED="$__MIRI_FLAGS"',
+
         # 3. Run miri.
         # - `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
         #   1h; override via env). Miri can take hours on big workspaces
