@@ -407,7 +407,7 @@ def make_env_script_list_py(instance, specs, env_name) -> list:
 
 def make_eval_script_list_py(
     instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
-) -> list:
+) -> tuple[list[str], None]:
     """
     Applies the test patch and runs the tests.
     """
@@ -462,4 +462,5 @@ def make_eval_script_list_py(
         f": '{END_TEST_OUTPUT}'",
     ]
     eval_commands += reset_commands  # Revert tests after done
-    return eval_commands
+    documentation_info = None
+    return eval_commands, documentation_info
