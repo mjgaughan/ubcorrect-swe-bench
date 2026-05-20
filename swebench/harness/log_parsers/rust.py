@@ -158,6 +158,53 @@ def _add_doctest_aliases(
             test_status_map[alias] = status
 
 
+def _expected_tests_set(test_spec: TestSpec) -> set[str]:
+    tests: set[str] = set()
+    tests.update(getattr(test_spec, "FAIL_TO_PASS", []) or [])
+    tests.update(getattr(test_spec, "PASS_TO_PASS", []) or [])
+    tests.update(getattr(test_spec, "FAIL_TO_FAIL", []) or [])
+    tests.update(getattr(test_spec, "PASS_TO_FAIL", []) or [])
+    return tests
+
+
+def _add_expected_aliases(
+    test_status_map: dict[str, str],
+    test_name: str,
+    status: str,
+    expected_tests: set[str],
+) -> None:
+    """Add aliases that appear in expected tests (should-panic/internal-external)."""
+    if not expected_tests:
+        return
+
+    candidates: set[str] = set()
+    suffix = " - should panic"
+
+    if test_name.endswith(suffix):
+        base = test_name[: -len(suffix)]
+        if base:
+            candidates.add(base)
+    else:
+        candidates.add(f"{test_name}{suffix}")
+
+    if "::internal::" in test_name:
+        candidates.add(test_name.replace("::internal::", "::external::"))
+    if "::external::" in test_name:
+        candidates.add(test_name.replace("::external::", "::internal::"))
+
+    for name in list(candidates):
+        if name.endswith(suffix):
+            base = name[: -len(suffix)]
+            if base:
+                candidates.add(base)
+        else:
+            candidates.add(f"{name}{suffix}")
+
+    for candidate in candidates:
+        if candidate in expected_tests and candidate not in test_status_map:
+            test_status_map[candidate] = status
+
+
 def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
     """
     Args:
@@ -167,6 +214,7 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
     """
     test_status_map = {}
     expected_map = _build_doctest_expected_map(test_spec)
+    expected_tests = _expected_tests_set(test_spec)
 
     passed_re = re.compile(r"^test (.+) \.\.\. ok$")
     failed_re = re.compile(r"^test (.+) \.\.\. (error|failed|FAILED)$")
@@ -183,6 +231,9 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.PASSED.value, expected_map
             )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.PASSED.value, expected_tests
+            )
             continue
 
         failed_match = failed_re.match(line)
@@ -191,6 +242,9 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
             test_status_map[name] = TestStatus.FAILED.value
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.FAILED.value, expected_map
+            )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.FAILED.value, expected_tests
             )
             continue
 
@@ -201,6 +255,9 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.FAILED.value, expected_map
             )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.FAILED.value, expected_tests
+            )
             continue
 
         skip_match = skip_re.match(line)
@@ -209,6 +266,9 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
             test_status_map[name] = TestStatus.SKIPPED.value
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.SKIPPED.value, expected_map
+            )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.SKIPPED.value, expected_tests
             )
             continue
 
@@ -222,6 +282,7 @@ def parse_log_clap(log: str, test_spec: TestSpec) -> dict[str, str]:
     """
     test_status_map = {}
     expected_map = _build_doctest_expected_map(test_spec)
+    expected_tests = _expected_tests_set(test_spec)
 
     passed_re = re.compile(r"test (\S+) \.\.\. ok")
     failed_re = re.compile(r"test (\S+) \.\.\. (error|failed|FAILED)")
@@ -238,6 +299,9 @@ def parse_log_clap(log: str, test_spec: TestSpec) -> dict[str, str]:
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.PASSED.value, expected_map
             )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.PASSED.value, expected_tests
+            )
             continue
 
         failed_match = failed_re.search(line)
@@ -246,6 +310,9 @@ def parse_log_clap(log: str, test_spec: TestSpec) -> dict[str, str]:
             test_status_map[name] = TestStatus.FAILED.value
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.FAILED.value, expected_map
+            )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.FAILED.value, expected_tests
             )
             continue
 
@@ -256,6 +323,9 @@ def parse_log_clap(log: str, test_spec: TestSpec) -> dict[str, str]:
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.FAILED.value, expected_map
             )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.FAILED.value, expected_tests
+            )
             continue
 
         skip_match = skip_re.search(line)
@@ -264,6 +334,9 @@ def parse_log_clap(log: str, test_spec: TestSpec) -> dict[str, str]:
             test_status_map[name] = TestStatus.SKIPPED.value
             _add_doctest_aliases(
                 test_status_map, name, TestStatus.SKIPPED.value, expected_map
+            )
+            _add_expected_aliases(
+                test_status_map, name, TestStatus.SKIPPED.value, expected_tests
             )
             continue
 
