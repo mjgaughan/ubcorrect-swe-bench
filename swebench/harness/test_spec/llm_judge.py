@@ -6,6 +6,70 @@ from litellm import completion
 from src.config import OPENAI_API_KEY
 from src.instance_logger import InstanceLogger
 
+MIRI_FLAGS = [
+    "-Zmiri-backtrace=<0|1|full>",
+    "-Zmiri-deterministic-concurrency",
+    "-Zmiri-disable-isolation",
+    "-Zmiri-disable-leak-backtraces",
+    "-Zmiri-env-forward=<var>",
+    "-Zmiri-env-set=<var>=<value>",
+    "-Zmiri-ignore-leaks",
+    "-Zmiri-isolation-error=<action>",
+    "-Zmiri-many-seeds=[<from>]..<to>",
+    "-Zmiri-many-seeds-keep-going",
+    "-Zmiri-max-extra-rounding-error",
+    "-Zmiri-no-extra-rounding-error",
+    "-Zmiri-no-short-fd-operations",
+    "-Zmiri-num-cpus=<num>",
+    "-Zmiri-permissive-provenance",
+    "-Zmiri-report-progress=<blocks>",
+    "-Zmiri-seed=<num>",
+    "-Zmiri-strict-provenance",
+    "-Zmiri-symbolic-alignment-check",
+    "-Zmiri-user-relevant-crates=<crate>,<crate>,...",
+    "-Zmiri-address-reuse-rate=<rate>",
+    "-Zmiri-address-reuse-cross-thread-rate=<rate>",
+    "-Zmiri-compare-exchange-weak-failure-rate=<rate>",
+    "-Zmiri-deterministic-floats",
+    "-Zmiri-disable-alignment-check",
+    "-Zmiri-disable-data-race-detector",
+    "-Zmiri-disable-stacked-borrows",
+    "-Zmiri-disable-validation",
+    "-Zmiri-disable-weak-memory-emulation",
+    "-Zmiri-fixed-schedule",
+    "-Zmiri-force-intrinsic-fallback",
+    "-Zmiri-native-lib=<path>",
+    "-Zmiri-native-lib-enable-tracing",
+    "-Zmiri-many-seeds=[<from>]..<to>",
+    "-Zmiri-many-seeds-keep-going",
+    "-Zmiri-max-extra-rounding-error",
+    "-Zmiri-measureme=<name>",
+    "-Zmiri-mute-stdout-stderr",
+    "-Zmiri-no-extra-rounding-error",
+    "-Zmiri-no-short-fd-operations",
+    "-Zmiri-num-cpus=<num>",
+    "-Zmiri-permissive-provenance",
+    "-Zmiri-preemption-rate=<rate>",
+    "-Zmiri-provenance-gc=<blocks>",
+    "-Zmiri-recursive-validation",
+    "-Zmiri-report-progress=<blocks>",
+    "-Zmiri-seed=<num>",
+    "-Zmiri-strict-provenance",
+    "-Zmiri-symbolic-alignment-check",
+    "-Zmiri-track-alloc-accesses",
+    "-Zmiri-track-alloc-id=<id1>,<id2>,...",
+    "-Zmiri-track-pointer-tag=<tag1>,<tag2>,...",
+    "-Zmiri-track-weak-memory-loads",
+    "-Zmiri-tree-borrows",
+    "-Zmiri-tree-borrows-implicit-writes",
+    "-Zmiri-tree-borrows-no-precise-interior-mut",
+    "-Zmiri-user-relevant-crates=<crate>,<crate>,...",
+    "-Zmiri-force-page-size=<num>",
+]
+
+
+              
+
 os.environ["OPENAI_API_KEY"] = OPENAI_API_KEY
 
 """
@@ -25,7 +89,7 @@ SWE-bench Really Solved Correctly? An Empirical Study. In 2026 IEEE/ACM
 def get_response(instruction, request, temperature=0, n=1):
     return get_response_litellm(instruction, request, temperature, n)
 
-def get_response_litellm(instruction, request, temperature=1, n=1, model="gpt-4o-mini-2024-07-18"):
+def get_response_litellm(instruction, request, temperature=0, n=1, model="gpt-5.4-mini-2026-03-17"):
     messages = [
         {"role": "system", "content": instruction},
         {"role": "user", "content": request}
@@ -100,8 +164,8 @@ def retrieve_gen(response: str):
 
 def get_system():
     return """\
-You are an assistant specializing in software testing. Your task is to generate a Python test file to distinguish two \
-patches by testing the specified function. Analyze how changes to the modified function affect the behavior of the \
+You are an expert Rust programmer specializing in code review. Your task is to decide what MIRI flags to use to identify \
+the specified undefined behavior in the provided Rust code. Analyze how changes to the modified function affect the behavior of the \
 specified function and create tests accordingly.
 """
 
@@ -143,10 +207,8 @@ Based on the provided code and patch details, carefully analyze the two patches 
 any semantic difference between them. Use Chain of Thought (CoT) reasoning to walk through your thought process, \
 analyzing the relationship between the specified function to be tested and the patch modified functions. Investigate \
 how the changes made to the modified functions affect the behavior of the specified function to be tested.
-Once the relationship and impact are clear, create a new test file that targets the specified function and semantically differentiates \
-between the patches (passes with one patch but fails with the other). The test should use only assertions (without printing output) \
-and explain why the behavior of the specified function changes under each patch.
-You are encouraged to generate as many test functions as you can in the test file to elicit a distinction.
+Once the relationship and impact are clear, create a new MIRI execution command that targets the specified undefined behavior and semantically differentiates \
+between the patches (passes with one patch but fails with the other). The MIRI command should only use predefined flags specified here: {MIRI_FLAGS} \
 Note that you should never ask for additional information.
 {'Some example test files and corresponding call traces are provided for you to understand the system. '
     if example_test is not None else ''}
@@ -164,25 +226,26 @@ Patch 1:
 
 Patch 2:
 {patch_2}
-""" + (f"""\
+""" 
+# + (f"""\
+#
+# The example test files for reference:
+# {example_test}
+# """ if example_test is not None and example_test.strip() else "") + (f"""\
 
-The example test files for reference:
-{example_test}
-""" if example_test is not None and example_test.strip() else "") + (f"""\
+# The call trace calling {public_apis[0][1]}{" in the example test file" if example_test else ""} after applying patch 1: 
+# {trace_oracle}
+# """ if trace_oracle is not None else "")  + (f"""\
 
-The call trace calling {public_apis[0][1]}{" in the example test file" if example_test else ""} after applying patch 1: 
-{trace_oracle}
-""" if trace_oracle is not None else "")  + (f"""\
-
-The call trace calling {public_apis[0][1]}{" in the example test file" if example_test else ""} after applying patch 2: 
-{trace_model}
-""" if trace_model is not None else "")
+# The call trace calling {public_apis[0][1]}{" in the example test file" if example_test else ""} after applying patch 2: 
+# {trace_model}
+# """ if trace_model is not None else "")
 
 
-SYSTEM_REPAIR = """\
-You are an assistant specializing in software development and testing. Given a Python test file and a corresponding \
-error message, your task is to analyze why the test file includes errors and suggest corrections. 
-"""
+# SYSTEM_REPAIR = """\
+# You are an assistant specializing in software development and testing. Given a Python test file and a corresponding \
+# error message, your task is to analyze why the test file includes errors and suggest corrections. 
+# """
 
 USER_REPAIR = """\
 Here is the Python test file, the associated error message, \
@@ -219,7 +282,7 @@ TMP_RESPONSE = """\
 ```
 """
 
-
+# Matt edit: I don't think we need to use this function, but keeping it for posterity in case we do.
 def gpt_repair(buggy_test_file: str, err_msg: str, example_test_contents: str = None):
     if example_test_contents and len(example_test_contents.splitlines()) <= 200:
         user_repair = USER_REPAIR.format(buggy_test_file, err_msg, example_test_contents)
