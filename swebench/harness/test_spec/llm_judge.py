@@ -200,7 +200,7 @@ The example test files for reference:
 
 
 
-def get_user(target_file: str, patch_1: str, patch_2: str, example_test: str = None,
+def get_user(patch_1: str, patch_2: str,
              public_apis: list[tuple[str, str]] = None, trace_oracle: str = None, trace_model: str = None):
     return f"""\
 Based on the provided code and patch details, carefully analyze the two patches step-by-step to determine if there is \
@@ -218,8 +218,6 @@ Here is the information you need to complete this task:
 "\n".join(f"{file} - {func}" for file, func in public_apis) + "\n"
   ) if public_apis is not None else "") + \
 f"""
-Relevant files:
-{target_file}
 
 Patch 1:
 {patch_1}

@@ -17,6 +17,8 @@ from swebench.harness.constants import (
 )
 from swebench.harness.utils import get_modified_files
 
+from .llm_judge import get_response, get_user, get_system
+
 
 # matches cargo's doctest output format, e.g.
 #   "src/lib.rs - foo::Bar (line 33) - compile"
@@ -360,6 +362,11 @@ _MIRI_FLAGS_PANIC = [
     "-Zmiri-symbolic-alignment-check",
 ]
 
+def call_to_judge(gs_patch, model_patch) -> str:
+    system = get_system()
+    user = get_user(gs_patch, model_patch)
+    response = get_response(system, user)
+    return response
 
 def make_miri_eval_block(test_commands: list[str]) -> list[str]:
     """Bash block: read dummy-judge results, pick MIRI flag set, run miri.
