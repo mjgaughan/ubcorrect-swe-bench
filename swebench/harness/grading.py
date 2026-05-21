@@ -1,3 +1,4 @@
+import os
 from typing import Any
 
 from swebench.harness.constants import (
@@ -119,6 +120,8 @@ def get_logs_eval(test_spec: TestSpec, log_fp: str) -> tuple[dict[str, str], boo
     if isinstance(test_cmd, list):
         test_cmd = test_cmd[-1]
 
+    test_output_fp = os.path.join(os.path.dirname(log_fp), "test_output.txt")
+
     with open(log_fp) as f:
         content = f.read()
         # TODO fix constant here
@@ -136,6 +139,12 @@ def get_logs_eval(test_spec: TestSpec, log_fp: str) -> tuple[dict[str, str], boo
         if bad_codes:
             return {}, False
         elif not (START_TEST_OUTPUT in content and END_TEST_OUTPUT in content):
+            # Fall back to the separate test output file when log is truncated.
+            if os.path.exists(test_output_fp):
+                with open(test_output_fp) as test_f:
+                    test_content = test_f.read()
+                status_map = log_parser(test_content, test_spec)
+                return status_map, True
             # Test patch did not apply (should not happen at all)
             return {}, False
 
@@ -151,6 +160,10 @@ def get_logs_eval(test_spec: TestSpec, log_fp: str) -> tuple[dict[str, str], boo
             # Look for pytest output patterns in the entire log content
             # This handles cases where pytest output goes to stderr and isn't captured between markers
             status_map = log_parser(content, test_spec)
+        if not status_map and os.path.exists(test_output_fp):
+            with open(test_output_fp) as test_f:
+                test_content = test_f.read()
+            status_map = log_parser(test_content, test_spec)
 
         return status_map, True
 
