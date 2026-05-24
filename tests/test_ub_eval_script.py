@@ -204,5 +204,191 @@ class TestUbEvalScript(unittest.TestCase):
         self.assertIn("MIRI_NIGHTLY_TC=", joined)
 
 
+# ----------------------------------------------------------------------
+# LLM-judge codegen tests
+#
+# These tests assert on the structure of `_make_miri_eval_block_llm`'s
+# output — when a per-instance JudgeResult is provided, the block
+# inlines the LLM-pinned MIRI command + flags rather than consulting
+# the naive .swebench_docs_*.txt files. The cross-container differential
+# only stays meaningful if the same command runs on both sides; tests
+# below pin that contract.
+
+class TestUbEvalScriptLlmJudge(unittest.TestCase):
+    def _judge_json(self, **overrides):
+        from swebench.harness.test_spec.llm_judge import JudgeResult
+        defaults = {
+            "miri_command": "cargo +nightly miri test -p axum --lib -- routing::tests",
+            "miri_flags":   "-Zmiri-strict-provenance -Zmiri-tree-borrows",
+            "rationale":    "test rationale",
+            "model":        "gpt-4o-mini-2024-07-18",
+            "usage":        {},
+            "raw_response": None,
+        }
+        defaults.update(overrides)
+        return JudgeResult(**defaults).to_json()
+
+    def test_llm_path_inlines_command(self):
+        """When llm_judge_json is provided, the MIRI command from the
+        sidecar is inlined as-is (with the nightly toolchain rewritten
+        to the dated $__NIGHTLY_TC variable)."""
+        cmd = make_miri_eval_block(
+            ["cargo test"],  # ignored in llm path
+            llm_judge_json=self._judge_json(),
+        )
+        joined = "\n".join(cmd)
+        self.assertIn("cargo +$__NIGHTLY_TC miri test -p axum --lib", joined)
+        # original `cargo +nightly` must not survive verbatim
+        self.assertNotIn("cargo +nightly miri test", joined)
+
+    def test_llm_path_inlines_flags(self):
+        cmd = make_miri_eval_block(
+            ["cargo test"],
+            llm_judge_json=self._judge_json(),
+        )
+        joined = "\n".join(cmd)
+        # MIRI_FLAGS_RESOLVED is the grading marker — must be there.
+        self.assertIn("MIRI_FLAGS_RESOLVED=", joined)
+        self.assertIn("-Zmiri-strict-provenance", joined)
+        self.assertIn("-Zmiri-tree-borrows", joined)
+
+    def test_llm_path_emits_active_marker(self):
+        """grading.get_ub_log_eval branches on LLM_JUDGE_ACTIVE=true."""
+        cmd = make_miri_eval_block(
+            ["cargo test"],
+            llm_judge_json=self._judge_json(),
+        )
+        joined = "\n".join(cmd)
+        self.assertIn("LLM_JUDGE_ACTIVE=true", joined)
+        # naive-path markers must NOT fire in the llm path
+        self.assertNotIn("DOC_JUDGE_UNSAFE=", joined)
+        self.assertNotIn(".swebench_docs_unsafe.txt", joined)
+
+    def test_llm_path_keeps_no_fail_fast_and_no_run(self):
+        """The build-check / run-with-timeout skeleton is shared with the
+        naive path: --no-run must precede `--`, --no-fail-fast too."""
+        cmd = make_miri_eval_block(
+            ["cargo test"],
+            llm_judge_json=self._judge_json(
+                miri_command=(
+                    "cargo +nightly miri test --package axum --lib -- routing"
+                )
+            ),
+        )
+        flat = _flatten(cmd)
+        no_run_lines = [
+            l for l in flat
+            if "--no-run" in l and "miri test" in l
+        ]
+        run_lines = [
+            l for l in flat
+            if "miri test" in l and "--no-run" not in l and "timeout" in l
+        ]
+        self.assertEqual(len(no_run_lines), 1)
+        self.assertGreaterEqual(len(run_lines), 1)
+        for line in no_run_lines + run_lines:
+            idx_dd = line.find(" -- ")
+            if "--no-run" in line:
+                self.assertLess(line.index("--no-run"), idx_dd)
+            self.assertLess(line.index("--no-fail-fast"), idx_dd)
+
+    def test_llm_path_handles_bare_cargo_test_command(self):
+        """If the LLM emitted just `cargo test ...` (no `+nightly`),
+        the rewriter still injects the dated nightly toolchain."""
+        cmd = make_miri_eval_block(
+            ["cargo test"],
+            llm_judge_json=self._judge_json(
+                miri_command="cargo test --workspace --all-targets"
+            ),
+        )
+        joined = "\n".join(cmd)
+        self.assertIn("cargo +$__NIGHTLY_TC miri test --workspace", joined)
+
+    def test_llm_path_escapes_flags_safely(self):
+        """The LLM may emit flag strings containing single quotes or
+        spaces; the codegen must shlex-quote them so bash receives a
+        single token."""
+        cmd = make_miri_eval_block(
+            ["cargo test"],
+            llm_judge_json=self._judge_json(
+                miri_flags="-Zmiri-seed=0 -Zmiri-strict-provenance"
+            ),
+        )
+        joined = "\n".join(cmd)
+        # The flags must reach a single MIRIFLAGS assignment intact;
+        # don't have them split across multiple env entries.
+        self.assertIn("-Zmiri-seed=0 -Zmiri-strict-provenance", joined)
+
+
+# ----------------------------------------------------------------------
+# grading.get_ub_log_eval — LLM_JUDGE_ACTIVE marker handling
+
+class TestUbLogEvalLlmMarker(unittest.TestCase):
+    def _write_log(self, body: str) -> str:
+        import tempfile
+        f = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".log", delete=False
+        )
+        f.write(body)
+        f.close()
+        return f.name
+
+    def _fake_spec(self):
+        # grading.get_ub_log_eval only reads .repo for the parser lookup
+        # — a stub object with that attribute is sufficient.
+        class _S:
+            repo = "tokio-rs/axum"
+            instance_id = "tokio-rs__axum-1934"
+            FAIL_TO_PASS: list = []
+            PASS_TO_PASS: list = []
+        return _S()
+
+    def test_llm_marker_sets_judge_type(self):
+        from swebench.harness.grading import get_ub_log_eval
+        from swebench.harness.constants import (
+            START_MIRI_OUTPUT, END_MIRI_OUTPUT,
+        )
+        log_body = "\n".join([
+            "noise above",
+            f": '{START_MIRI_OUTPUT}'",
+            "LLM_JUDGE_ACTIVE=true",
+            'MIRI_FLAGS_RESOLVED="-Zmiri-strict-provenance"',
+            "test result: ok. 0 passed; 0 failed",
+            f": '{END_MIRI_OUTPUT}'",
+            "noise below",
+        ])
+        log_path = self._write_log(log_body)
+        result = get_ub_log_eval(self._fake_spec(), log_path)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["judge"]["judge_type"], "llm")
+        self.assertEqual(
+            result["judge"]["miri_flags"], "-Zmiri-strict-provenance"
+        )
+        # llm path doesn't emit unsafe/panic verdicts.
+        self.assertFalse(result["judge"]["unsafe"])
+        self.assertFalse(result["judge"]["panic"])
+
+    def test_naive_marker_keeps_judge_type_naive(self):
+        from swebench.harness.grading import get_ub_log_eval
+        from swebench.harness.constants import (
+            DOC_JUDGE_PANIC_KEY, DOC_JUDGE_UNSAFE_KEY,
+            START_MIRI_OUTPUT, END_MIRI_OUTPUT,
+        )
+        log_body = "\n".join([
+            f": '{START_MIRI_OUTPUT}'",
+            f"{DOC_JUDGE_UNSAFE_KEY}=true",
+            f"{DOC_JUDGE_PANIC_KEY}=false",
+            'MIRI_FLAGS_RESOLVED=" -Zmiri-strict-provenance -Zmiri-tree-borrows"',
+            "test result: ok.",
+            f": '{END_MIRI_OUTPUT}'",
+        ])
+        log_path = self._write_log(log_body)
+        result = get_ub_log_eval(self._fake_spec(), log_path)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["judge"]["judge_type"], "naive")
+        self.assertTrue(result["judge"]["unsafe"])
+        self.assertFalse(result["judge"]["panic"])
+
+
 if __name__ == "__main__":
     unittest.main()

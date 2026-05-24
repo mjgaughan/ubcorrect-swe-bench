@@ -40,7 +40,8 @@ The whole-run mode emits a JSON of the form:
       "both_failed": [...],
       "missing_in_gold":  [...],
       "missing_in_patch": [...],
-      "judge": {"unsafe": bool, "panic": bool, "miri_flags": str},
+      "judge": {"judge_type": "naive"|"llm", "unsafe": bool,
+                "panic": bool, "miri_flags": str},
       "patch_fails_correctness": bool,   # |regressed| > 0
     },
     ...

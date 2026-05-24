@@ -39,13 +39,29 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
     --ub_testing). Otherwise returns:
 
         {
-          "judge": {"unsafe": bool, "panic": bool, "miri_flags": str},
+          "judge": {
+            "judge_type": "naive" | "llm",
+            "unsafe": bool,            # naive path only; False on llm
+            "panic":  bool,            # naive path only; False on llm
+            "miri_flags": str,
+          },
           "miri_tests_status": {test_name: TestStatus.value, ...},
           "miri_invocation_succeeded": bool,
         }
 
     `miri_tests_status` is parsed with the same per-repo cargo parser
     used for regular tests; Miri's libtest output is byte-compatible.
+
+    Two judge paths emit slightly different markers:
+
+      * naive path (DOC_JUDGE_UNSAFE/DOC_JUDGE_PANIC + MIRI_FLAGS_RESOLVED)
+      * llm path (LLM_JUDGE_ACTIVE=true + MIRI_FLAGS_RESOLVED only — the
+        unsafe/panic verdicts don't exist; the LLM picked flags directly)
+
+    We detect the LLM path off the `LLM_JUDGE_ACTIVE=true` line and
+    populate the judge dict accordingly. Downstream consumers
+    (diff_ub_reports, summary writers) can branch on `judge_type` if
+    they care.
     """
     try:
         with open(log_fp) as f:
@@ -57,15 +73,23 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
 
     miri_section = content.split(START_MIRI_OUTPUT, 1)[1].split(END_MIRI_OUTPUT, 1)[0]
 
-    judge = {"unsafe": False, "panic": False, "miri_flags": ""}
+    judge: dict = {
+        "judge_type": "naive",
+        "unsafe": False,
+        "panic": False,
+        "miri_flags": "",
+    }
     for line in miri_section.splitlines():
         s = line.strip()
-        if s.startswith(f"{DOC_JUDGE_UNSAFE_KEY}="):
+        if s.startswith("LLM_JUDGE_ACTIVE="):
+            if s.split("=", 1)[1].strip().lower() == "true":
+                judge["judge_type"] = "llm"
+        elif s.startswith(f"{DOC_JUDGE_UNSAFE_KEY}="):
             judge["unsafe"] = s.split("=", 1)[1].strip().lower() == "true"
         elif s.startswith(f"{DOC_JUDGE_PANIC_KEY}="):
             judge["panic"] = s.split("=", 1)[1].strip().lower() == "true"
         elif s.startswith("MIRI_FLAGS_RESOLVED="):
-            judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"')
+            judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"').strip("'")
 
     parser = MAP_REPO_TO_PARSER.get(test_spec.repo)
     miri_status = parser(miri_section, test_spec) if parser else {}

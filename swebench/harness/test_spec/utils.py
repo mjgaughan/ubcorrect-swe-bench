@@ -219,12 +219,36 @@ def get_markdown_unsafe_scan_commands() -> list:
     ]
 
 
+def _embed_llm_judge_commands(llm_judge_json: str) -> list[str]:
+    """Write the per-instance JudgeResult JSON into the testbed.
+
+    Base64-encoded to dodge shell escaping issues (the JSON can contain
+    double quotes, backslashes, newlines, etc., and we want a heredoc
+    that just works regardless of those characters appearing inside).
+    """
+    import base64
+    encoded = base64.b64encode(llm_judge_json.encode("utf-8")).decode("ascii")
+    return [
+        "echo '[ub] embedding LLM-judge artifact'",
+        f"echo {encoded} | base64 -d > .swebench_llm_judge.json",
+        # Surface the artifact contents into the eval log for debugging.
+        "echo '[ub] llm_judge.json contents:'",
+        "cat .swebench_llm_judge.json | head -50 || true",
+    ]
+
+
 def make_repo_script_list_common(
-    specs, repo, repo_directory, base_commit, env_name, ub_testing=False
+    specs, repo, repo_directory, base_commit, env_name, ub_testing=False,
+    *, llm_judge_json=None,
 ) -> list:
     """
     Create a list of bash commands to set up the repository for testing.
     This is the setup script for the instance image.
+
+    When ``llm_judge_json`` is provided, the JudgeResult JSON is embedded
+    in the testbed (base64-encoded heredoc -> .swebench_llm_judge.json)
+    so the eval-script's Miri block can read the LLM-pinned MIRI command
+    and flags. The naive substring scan is then redundant and skipped.
     """
     setup_commands = [
         f"git clone -o origin https://github.com/{repo} {repo_directory}",
@@ -240,7 +264,10 @@ def make_repo_script_list_common(
     if "build" in specs:
         setup_commands.extend(specs["build"])
     if ub_testing:
-        setup_commands.extend(get_markdown_unsafe_scan_commands())
+        if llm_judge_json is not None:
+            setup_commands.extend(_embed_llm_judge_commands(llm_judge_json))
+        else:
+            setup_commands.extend(get_markdown_unsafe_scan_commands())
     return setup_commands
 
 
@@ -278,10 +305,16 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
 
 
 def make_eval_script_list_common(
-    instance, specs, env_name, repo_directory, base_commit, test_patch, ub_testing=False
+    instance, specs, env_name, repo_directory, base_commit, test_patch,
+    ub_testing=False, *, llm_judge_json=None,
 ) -> list:
     """
     Applies the test patch and runs the tests.
+
+    When ``llm_judge_json`` is set, the Miri block prefers the
+    LLM-pinned MIRI invocation from `.swebench_llm_judge.json` (already
+    placed in the testbed by the repo-setup phase). When unset, falls
+    back to the naive substring-judge dispatch.
     """
     HEREDOC_DELIMITER = "EOF_114329324912"
     test_files = get_modified_files(test_patch)
@@ -333,7 +366,9 @@ def make_eval_script_list_common(
 
     documentation_info = None
     if ub_testing:
-        eval_commands.extend(make_miri_eval_block(test_commands))
+        eval_commands.extend(
+            make_miri_eval_block(test_commands, llm_judge_json=llm_judge_json)
+        )
     eval_commands.append(reset_tests_command)
     return eval_commands, documentation_info
 
@@ -368,112 +403,195 @@ def call_to_judge(gs_patch, model_patch) -> str:
     response = get_response(system, user)
     return response
 
-def make_miri_eval_block(test_commands: list[str]) -> list[str]:
-    """Bash block: read dummy-judge results, pick MIRI flag set, run miri.
+_NIGHTLY_TOOLCHAIN_SETUP = [
+    # 0. Pin the nightly toolchain to the date of the base commit so that
+    #    Miri's stdlib and rustc version match the era of the code under
+    #    test, minimising ecosystem-drift false positives.
+    #    - `git log -1` on the already-checked-out repo gives the exact
+    #      committer date without any external network call.
+    #    - We try to install that dated nightly; if rustup can't find it
+    #      (gap in the nightly channel), we fall back to plain `nightly`.
+    '__COMMIT_DATE=$(git log -1 --format=%cd --date=format:%Y-%m-%d 2>/dev/null || true)',
+    'if [ -n "$__COMMIT_DATE" ]; then',
+    '  __NIGHTLY_TC="nightly-$__COMMIT_DATE"',
+    '  rustup toolchain install "$__NIGHTLY_TC" --profile minimal --no-self-update --component miri 2>&1 \\',
+    '    || { echo "[miri] dated nightly $__NIGHTLY_TC unavailable; falling back to nightly"; __NIGHTLY_TC="nightly"; }',
+    'else',
+    '  __NIGHTLY_TC="nightly"',
+    'fi',
+    'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
+]
 
-    Runs *after* the regular test phase (whose output is between
-    START/END_TEST_OUTPUT) and emits its own START/END_MIRI_OUTPUT
-    markers so the grader can find this block independent of the regular
-    libtest log. `--no-fail-fast` is forwarded into the libtest harness
-    so a single failing test doesn't short-circuit the rest — we need
-    per-test outcomes for the differential bucketing downstream.
 
-    The nightly toolchain is pinned to the date of the base commit
-    (`nightly-YYYY-MM-DD`) to minimize ecosystem drift errors. The
-    toolchain is resolved at eval time from the already-cloned repo so no
-    network call to the GitHub API is needed. If the dated nightly is not
-    available from rustup (channel gaps, beta periods, etc.) we fall back
-    to plain `nightly`.
+def _rewrite_cargo_test_to_miri(base: str) -> str:
+    """Rewrite `cargo test ...` -> `cargo +$__NIGHTLY_TC miri test ...`,
+    preserving leading env prefixes like `RUSTFLAGS=-Awarnings`.
     """
-    # Take the LAST test_command as the basis (matches the same scope
-    # the regular phase used; this is what _build_strict_test_cmds emits)
-    # and rewrite `cargo test ...` -> `cargo +$__NIGHTLY_TC miri test ...`.
-    # We use a shell variable for the toolchain so the dated nightly
-    # resolved at runtime is substituted here.
-    base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
     if base.lstrip().startswith("cargo test"):
-        miri_invocation = "cargo +$__NIGHTLY_TC miri test " + base.split("cargo test", 1)[1].lstrip()
-    else:
-        # e.g. specs that prefix RUSTFLAGS=-Awarnings cargo test ...; preserve env prefix.
-        miri_invocation = base.replace("cargo test", "cargo +$__NIGHTLY_TC miri test", 1)
+        return "cargo +$__NIGHTLY_TC miri test " + base.split("cargo test", 1)[1].lstrip()
+    return base.replace("cargo test", "cargo +$__NIGHTLY_TC miri test", 1)
 
-    # Helper: insert a flag *before* the `--` libtest separator, since
-    # everything after `--` is passed to the test binary, not to cargo.
-    def _insert_cargo_flag(cmd: str, flag: str) -> str:
-        if flag in cmd:
-            return cmd
-        if " -- " in cmd:
-            return cmd.replace(" -- ", f" {flag} -- ", 1)
-        return cmd + " " + flag
 
+def _insert_cargo_flag(cmd: str, flag: str) -> str:
+    """Insert a flag *before* the `--` libtest separator. Anything after
+    `--` goes to the test binary, not cargo."""
+    if flag in cmd:
+        return cmd
+    if " -- " in cmd:
+        return cmd.replace(" -- ", f" {flag} -- ", 1)
+    return cmd + " " + flag
+
+
+def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list[str]:
+    """The (build-check -> run) timeout-wrapped bash skeleton shared by
+    the naive-judge and llm-judge paths.
+
+    `miri_flags_expr` is the string substituted into `MIRIFLAGS=...`. For
+    the naive path this is `"$__MIRI_FLAGS"` (a bash var assembled
+    upstream); for the LLM path it's the literal flag list pinned by the
+    judge.
+    """
     # Ensure --no-fail-fast is a cargo arg, not after `--`.
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     # Build-only variant for the cheap sanity check below.
     miri_build_check = _insert_cargo_flag(miri_invocation, "--no-run")
+    return [
+        # `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
+        # 1h; override via env). Miri can take hours on big workspaces;
+        # rather than letting that swallow the harness timeout window
+        # for one instance, kill the miri invocation and leave the
+        # per-test bucket empty.
+        ': "${MIRI_TIMEOUT_SEC:=3600}"',
+        # `cargo miri test --no-run` is the cheap "did this even compile
+        # under Miri" check. Skip the actual run on dead-builds.
+        'echo "[miri] build check (timeout=${MIRI_TIMEOUT_SEC}s)"',
+        f'if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_build_check} 2>&1; then',
+        '  echo "[miri] build ok; running tests"',
+        # `|| true` because timeout exits 124 on kill and miri exits non-
+        # zero on any UB hit; either way the eval script needs to continue
+        # so our END_MIRI_OUTPUT marker closes the block.
+        f'  timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_invocation} 2>&1 || true',
+        'else',
+        '  echo "[miri] build failed or timed out; skipping test run"',
+        'fi',
+    ]
+
+
+def make_miri_eval_block(
+    test_commands: list[str],
+    *,
+    llm_judge_json: str | None = None,
+) -> list[str]:
+    """Bash block: pick the MIRI invocation + flags, run miri.
+
+    Two judge paths:
+      - When `llm_judge_json` is None (default), uses the naive
+        substring-scan judge embedded in setup_repo. The block reads
+        .swebench_docs_unsafe.txt / .swebench_docs_panic.txt to assemble
+        MIRIFLAGS from the slide-4 / slide-5 flag sets.
+      - When `llm_judge_json` is a JudgeResult JSON string, the LLM has
+        already chosen a MIRI command + flags per-instance. We inline
+        them here directly (no bash JSON parsing needed) so the resulting
+        eval-script is byte-identical between gold and prediction
+        containers — which is what makes the differential meaningful.
+
+    Both paths emit START/END_MIRI_OUTPUT markers so the grader can
+    locate this block in test_output.txt independent of the regular
+    libtest log. `--no-fail-fast` is forced into the libtest harness so
+    a single failing test doesn't short-circuit the rest.
+    """
+    if llm_judge_json is not None:
+        return _make_miri_eval_block_llm(llm_judge_json)
+    return _make_miri_eval_block_naive(test_commands)
+
+
+def _make_miri_eval_block_naive(test_commands: list[str]) -> list[str]:
+    """Original naive-judge path: read DOC_JUDGE_* files, assemble flags."""
+    base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
+    miri_invocation = _rewrite_cargo_test_to_miri(base)
 
     safety_flags = " ".join(_MIRI_FLAGS_SAFETY)
     panic_flags = " ".join(_MIRI_FLAGS_PANIC)
 
-    # All under one bash block so we keep file-state and env vars contained.
-    judge_script = "\n".join([
-        # 0. Pin the nightly toolchain to the base commit's date so that
-        #    Miri's stdlib and rustc version match the era of the code under
-        #    test, minimising ecosystem-drift false positives.
-        #    - `git log -1` on the already-checked-out repo gives the exact
-        #      committer date without any external network call.
-        #    - We try to install that dated nightly; if rustup can't find it
-        #      (gap in the nightly channel), we fall back to plain `nightly`.
-        '__COMMIT_DATE=$(git log -1 --format=%cd --date=format:%Y-%m-%d 2>/dev/null || true)',
-        'if [ -n "$__COMMIT_DATE" ]; then',
-        '  __NIGHTLY_TC="nightly-$__COMMIT_DATE"',
-        '  rustup toolchain install "$__NIGHTLY_TC" --profile minimal --no-self-update --component miri 2>&1 \\',
-        '    || { echo "[miri] dated nightly $__NIGHTLY_TC unavailable; falling back to nightly"; __NIGHTLY_TC="nightly"; }',
-        'else',
-        '  __NIGHTLY_TC="nightly"',
-        'fi',
-        'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
-        # ------------- TODO: replace the below dummy script with function call to LLM judge 
-        # 1. Surface the dummy judge's verdicts to the test_output stream.
-        f"echo {DOC_JUDGE_UNSAFE_KEY}=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)",
-        f"echo {DOC_JUDGE_PANIC_KEY}=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)",
-        # 2. Build a flag set from the judge.
-        '__UNSAFE=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)',
-        '__PANIC=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)',
-        '__MIRI_FLAGS=""',
-        f'if [ "$__UNSAFE" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {safety_flags}"; fi',
-        f'if [ "$__PANIC" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {panic_flags}"; fi',
-        # If the judge didn't fire at all, run with default Miri (no flags).
-        # Still useful — Miri's default catches a lot. Without this guard
-        # ub_testing would be a no-op on repos with no policy docs.
-        'echo MIRI_FLAGS_RESOLVED="$__MIRI_FLAGS"',
-
-        # 3. Run miri.
-        # - `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
-        #   1h; override via env). Miri can take hours on big workspaces
-        #   with default settings; rather than letting that swallow the
-        #   harness timeout window for one instance, we kill the miri
-        #   invocation and let the per-test bucket be empty for this one.
-        # - `|| true` because timeout exits 124 on kill and miri exits
-        #   non-zero whenever any UB fires; either way we want the eval
-        #   script to continue so the markers around our block close.
-        ': "${MIRI_TIMEOUT_SEC:=3600}"',
-        # 4. Quick build sanity: `cargo miri test --no-run` is the cheap
-        #    "did this even compile under Miri" check. If it fails we
-        #    skip the actual run (saves time on dead-builds where the
-        #    real-tests phase already failed at compile too).
-        f'echo "[miri] build check (timeout=${{MIRI_TIMEOUT_SEC}}s)"',
-        f'if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS="$__MIRI_FLAGS" {miri_build_check} 2>&1; then',
-        f'  echo "[miri] build ok; running tests"',
-        f'  timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS="$__MIRI_FLAGS" {miri_invocation} 2>&1 || true',
-        f'else',
-        f'  echo "[miri] build failed or timed out; skipping test run"',
-        f'fi',
-    ])
+    judge_script = "\n".join(
+        _NIGHTLY_TOOLCHAIN_SETUP + [
+            # Surface the dummy judge's verdicts to the test_output stream.
+            f"echo {DOC_JUDGE_UNSAFE_KEY}=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)",
+            f"echo {DOC_JUDGE_PANIC_KEY}=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)",
+            # Assemble MIRIFLAGS from the judge files.
+            '__UNSAFE=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)',
+            '__PANIC=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)',
+            '__MIRI_FLAGS=""',
+            f'if [ "$__UNSAFE" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {safety_flags}"; fi',
+            f'if [ "$__PANIC" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {panic_flags}"; fi',
+            # If the judge didn't fire, run with default Miri (still
+            # catches a lot). Without this guard ub_testing would be a
+            # no-op on repos with no policy docs.
+            'echo MIRI_FLAGS_RESOLVED="$__MIRI_FLAGS"',
+            *_build_miri_runner_block(miri_invocation, '"$__MIRI_FLAGS"'),
+        ]
+    )
 
     return [
         f": '{START_DOC_JUDGE}'",
         # quick provenance: what files did the judge see?
         "cat .swebench_docs.txt 2>/dev/null || echo '(no doc list)'",
+        f": '{END_DOC_JUDGE}'",
+        f": '{START_MIRI_OUTPUT}'",
+        judge_script,
+        f": '{END_MIRI_OUTPUT}'",
+    ]
+
+
+def _make_miri_eval_block_llm(llm_judge_json: str) -> list[str]:
+    """LLM-judge path: per-instance JudgeResult is already pinned. Inline
+    the MIRI command + flags directly so the generated script is
+    byte-identical between gold and prediction containers (same
+    invocation -> meaningful differential signal).
+
+    We inline at codegen time rather than parsing JSON in bash because
+    (a) the harness has the JSON in hand here, (b) bash JSON parsing is
+    fragile, (c) it lets test_ub_eval_script.py assert on the exact
+    generated shape.
+    """
+    import shlex
+    from swebench.harness.test_spec.llm_judge import JudgeResult
+
+    result = JudgeResult(**json.loads(llm_judge_json))
+    # Rewrite the LLM's command so it uses the dated nightly toolchain
+    # we resolved upstream. The LLM was asked to emit `cargo +nightly`;
+    # patch that to `cargo +$__NIGHTLY_TC` so we get the dated channel.
+    miri_invocation = result.miri_command.replace(
+        "cargo +nightly", "cargo +$__NIGHTLY_TC", 1
+    )
+    if "cargo +$__NIGHTLY_TC" not in miri_invocation:
+        # Fall through: command didn't start with cargo +nightly; assume
+        # it was bare `cargo test` and rewrite that.
+        miri_invocation = _rewrite_cargo_test_to_miri(miri_invocation)
+
+    # Quote the LLM-chosen flag string into a single bash word.
+    flags_literal = shlex.quote(result.miri_flags)
+
+    # The .swebench_llm_judge.json file is already in the testbed (placed
+    # there by setup_repo). Surface its contents so the eval log records
+    # which command/flags the LLM picked, for downstream debugging.
+    judge_script = "\n".join(
+        _NIGHTLY_TOOLCHAIN_SETUP + [
+            'echo LLM_JUDGE_ACTIVE=true',
+            'cat .swebench_llm_judge.json 2>/dev/null || echo "(missing llm_judge.json)"',
+            # Echo the resolved invocation + flags in the same shape as
+            # the naive path so existing grading regexes can find them.
+            f'echo MIRI_FLAGS_RESOLVED={flags_literal}',
+            f'__MIRI_FLAGS={flags_literal}',
+            *_build_miri_runner_block(miri_invocation, '"$__MIRI_FLAGS"'),
+        ]
+    )
+    return [
+        f": '{START_DOC_JUDGE}'",
+        # LLM-judge path: no .md scan was run, the doc-judge file
+        # written by the orchestrator is the artifact of interest.
+        "echo '[llm-judge] artifact:'",
+        "cat .swebench_llm_judge.json 2>/dev/null | head -50 || echo '(no llm_judge.json)'",
         f": '{END_DOC_JUDGE}'",
         f": '{START_MIRI_OUTPUT}'",
         judge_script,

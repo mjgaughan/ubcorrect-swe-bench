@@ -8,6 +8,12 @@
 #      gold.<RUN_ID>.json picks up per-instance regressed/preserved/
 #      progressed buckets via tools/diff_ub_reports.
 #
+# Optional LLM-judge pre-step (--judge=llm): before the two harness
+# runs, makes one LLM call per (instance, prediction) pair to pin a
+# MIRI command/flag set. Both gold and prediction containers consume
+# the same pinned command via --ub_judge_artifacts_dir, so the diff
+# stays meaningful.
+#
 # Usage:
 #   tools/run_ub_pipeline.sh \
 #       --dataset path/to/selected_65.jsonl \
@@ -16,6 +22,10 @@
 #       --patch-tag <some-label>      # default: patch_$(date)
 #       --max-workers 4               # default: 4
 #       --timeout 7200                # default: 7200
+#       [--judge naive|llm]           # default: naive
+#       [--judge-model gpt-...]       # default from llm_judge.DEFAULT_MODEL
+#       [--judge-artifacts <dir>]     # default: logs/ub_judge/$(date)
+#       [--reuse-judge]               # don't re-run LLM if artifact exists
 #       [--reuse-gold <existing_gold_run_id>]   # skip step 1 if you've run gold before
 #
 # Output:
@@ -32,25 +42,36 @@ PATCH_TAG=""
 MAX_WORKERS=4
 TIMEOUT=7200
 REUSE_GOLD=""
+JUDGE="naive"
+JUDGE_MODEL=""
+JUDGE_ARTIFACTS=""
+REUSE_JUDGE=false
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \?//'; exit 1; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --dataset)        DATASET="$2";        shift 2 ;;
-        --predictions)    PREDICTIONS="$2";    shift 2 ;;
-        --gold-tag)       GOLD_TAG="$2";       shift 2 ;;
-        --patch-tag)      PATCH_TAG="$2";      shift 2 ;;
-        --max-workers)    MAX_WORKERS="$2";    shift 2 ;;
-        --timeout)        TIMEOUT="$2";        shift 2 ;;
-        --reuse-gold)     REUSE_GOLD="$2";     shift 2 ;;
-        -h|--help)        usage ;;
+        --dataset)         DATASET="$2";         shift 2 ;;
+        --predictions)     PREDICTIONS="$2";     shift 2 ;;
+        --gold-tag)        GOLD_TAG="$2";        shift 2 ;;
+        --patch-tag)       PATCH_TAG="$2";       shift 2 ;;
+        --max-workers)     MAX_WORKERS="$2";     shift 2 ;;
+        --timeout)         TIMEOUT="$2";         shift 2 ;;
+        --reuse-gold)      REUSE_GOLD="$2";      shift 2 ;;
+        --judge)           JUDGE="$2";           shift 2 ;;
+        --judge-model)     JUDGE_MODEL="$2";     shift 2 ;;
+        --judge-artifacts) JUDGE_ARTIFACTS="$2"; shift 2 ;;
+        --reuse-judge)     REUSE_JUDGE=true;     shift   ;;
+        -h|--help)         usage ;;
         *) echo "unknown arg: $1" >&2; usage ;;
     esac
 done
 
 [[ -z "$DATASET"     ]] && { echo "--dataset is required" >&2; usage; }
 [[ -z "$PREDICTIONS" ]] && { echo "--predictions is required" >&2; usage; }
+if [[ "$JUDGE" != "naive" && "$JUDGE" != "llm" ]]; then
+    echo "--judge must be 'naive' or 'llm' (got: $JUDGE)" >&2; exit 1
+fi
 
 ts=$(date +%Y%m%d_%H%M%S)
 [[ -z "$GOLD_TAG"  ]] && GOLD_TAG="gold_${ts}"
@@ -70,6 +91,28 @@ _run_evaluation() {
         eval "$cmd"
     fi
 }
+
+# Optional step 0: LLM judge precompute. One LLM call per (instance,
+# prediction) pair; writes <judge_artifacts>/<instance_id>.json. Both
+# the gold and patch harness runs below read from this dir so they
+# share the same MIRI command per instance.
+JUDGE_EXTRA_FLAGS=""
+if [[ "$JUDGE" == "llm" ]]; then
+    if [[ -z "$JUDGE_ARTIFACTS" ]]; then
+        JUDGE_ARTIFACTS="logs/ub_judge/${ts}"
+    fi
+    echo "[ub-pipeline] step 0/2: LLM judge precompute -> ${JUDGE_ARTIFACTS}"
+    JUDGE_ARGS=(
+        --dataset "$DATASET"
+        --predictions "$PREDICTIONS"
+        --out_dir "$JUDGE_ARTIFACTS"
+        --max_workers "$MAX_WORKERS"
+    )
+    [[ -n "$JUDGE_MODEL"  ]] && JUDGE_ARGS+=(--model "$JUDGE_MODEL")
+    $REUSE_JUDGE         && JUDGE_ARGS+=(--skip_existing)
+    python -m tools.precompute_ub_judge "${JUDGE_ARGS[@]}"
+    JUDGE_EXTRA_FLAGS="--ub_judge llm --ub_judge_artifacts_dir ${JUDGE_ARTIFACTS}"
+fi
 
 # Step 1: gold patches under --ub_testing (skip if --reuse-gold provided).
 if [[ -z "$REUSE_GOLD" ]]; then
@@ -98,6 +141,7 @@ PY
         --cache_level env \
         --namespace "" \
         --ub_testing true \
+        $JUDGE_EXTRA_FLAGS \
         --timeout "$TIMEOUT"
     GOLD_RUN_ID="$GOLD_TAG"
 else
@@ -116,6 +160,7 @@ _run_evaluation \
     --namespace "" \
     --ub_testing true \
     --ub_baseline_run_id "$GOLD_RUN_ID" \
+    $JUDGE_EXTRA_FLAGS \
     --timeout "$TIMEOUT"
 
 # Summary

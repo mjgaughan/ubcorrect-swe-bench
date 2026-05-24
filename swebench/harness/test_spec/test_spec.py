@@ -168,6 +168,7 @@ def get_test_specs_from_dataset(
     env_image_tag: str = LATEST,
     benchmark: Optional[str] = None,
     ub_testing: bool = False,
+    ub_judge_artifacts_dir: Optional[str] = None,
 ) -> list[TestSpec]:
     """
     Idempotent function that converts a list of SWEbenchInstance objects to a list of TestSpec objects.
@@ -183,6 +184,7 @@ def get_test_specs_from_dataset(
                 env_image_tag,
                 benchmark=benchmark,
                 ub_testing=ub_testing,
+                ub_judge_artifacts_dir=ub_judge_artifacts_dir,
             ),
             cast(list[SWEbenchInstance], dataset),
         )
@@ -198,6 +200,7 @@ def make_test_spec(
     arch: str = "x86_64",
     benchmark: Optional[str] = None,
     ub_testing: bool = False,
+    ub_judge_artifacts_dir: Optional[str] = None,
 ) -> TestSpec:
     if isinstance(instance, TestSpec):
         return instance
@@ -267,8 +270,20 @@ def make_test_spec(
 
     docker_specs = specs.get("docker_specs", {})
 
+    # If the LLM-judge pipeline produced a per-instance JudgeResult for
+    # this instance, load it now so both repo-setup (which copies it
+    # into the testbed) and the eval-script (which reads the pinned
+    # MIRI command back out) see the same content.
+    llm_judge_json: Optional[str] = None
+    if ub_judge_artifacts_dir:
+        from swebench.harness.test_spec.llm_judge import read_sidecar
+        result = read_sidecar(ub_judge_artifacts_dir, instance_id)
+        if result is not None:
+            llm_judge_json = result.to_json()
+
     repo_script_list = make_repo_script_list(
-        specs, repo, repo_directory, base_commit, env_name, ub_testing
+        specs, repo, repo_directory, base_commit, env_name, ub_testing,
+        llm_judge_json=llm_judge_json,
     )
     env_script_list = make_env_script_list(instance, specs, env_name, ub_testing=ub_testing)
     # Propagate benchmark into a shallow instance copy so that get_test_cmds
@@ -283,6 +298,7 @@ def make_test_spec(
         base_commit,
         test_patch,
         ub_testing,
+        llm_judge_json=llm_judge_json,
     )
     return TestSpec(
         instance_id=instance_id,

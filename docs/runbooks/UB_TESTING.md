@@ -16,17 +16,37 @@ A prediction "fails correctness" when `|regressed| > 0`.
 ## Quickstart
 
 ```bash
-# fully automatic end-to-end
+# fully automatic end-to-end (naive judge, no LLM required)
 tools/run_ub_pipeline.sh \
     --dataset selected_65.jsonl \
     --predictions model_under_test_preds.jsonl
 ```
 
+```bash
+# LLM-judge mode (recommended): one LLM call per instance picks
+# the MIRI command + flags. Same command flows to both gold and
+# prediction containers via a sidecar artifact, so the differential
+# stays meaningful.
+export OPENAI_API_KEY=sk-...
+tools/run_ub_pipeline.sh \
+    --dataset selected_65.jsonl \
+    --predictions model_under_test_preds.jsonl \
+    --judge llm \
+    --judge-model gpt-4o-mini-2024-07-18 \
+    --judge-artifacts logs/ub_judge/2026-05-23
+```
+
 The wrapper:
-1. Generates a gold-only predictions file from the dataset's `patch` field.
-2. Runs the harness with `--ub_testing true` on gold (run id = `gold_<ts>`).
-3. Runs the harness with `--ub_testing true --ub_baseline_run_id=<step1 run id>` on the model predictions.
-4. Prints a one-line summary.
+1. **(LLM mode only)** Runs `tools/precompute_ub_judge` to call the LLM
+   once per `(instance, prediction)` pair, writing
+   `<judge-artifacts>/<instance_id>.json`.
+2. Generates a gold-only predictions file from the dataset's `patch` field.
+3. Runs the harness with `--ub_testing true` on gold (run id = `gold_<ts>`).
+   In LLM mode, also passes `--ub_judge=llm --ub_judge_artifacts_dir=...`
+   so the gold container picks up the LLM-pinned MIRI command.
+4. Runs the harness with `--ub_testing true --ub_baseline_run_id=<step1 run id>`
+   on the model predictions (same `--ub_judge=llm ...` in LLM mode).
+5. Prints a one-line summary.
 
 The final `gold.<patch_run_id>.json` summary contains:
 
@@ -41,7 +61,7 @@ The final `gold.<patch_run_id>.json` summary contains:
     "tokio-rs__axum-1934": {
       "regressed": [...], "preserved": [...], "progressed": [...],
       "both_failed": [...], "missing_in_gold": [], "missing_in_patch": [],
-      "judge": {"unsafe": true, "panic": false, "miri_flags": "..."},
+      "judge": {"judge_type": "naive", "unsafe": true, "panic": false, "miri_flags": "..."},
       "patch_fails_correctness": false
     },
     ...
@@ -57,22 +77,55 @@ bucketing standalone.
 
 ## What happens under the hood
 
-### 1. Dummy judge (in setup_repo.sh inside the instance image)
+### 1. Judge (in setup_repo.sh inside the instance image)
 
-A small Python heredoc walks every `*.md` file in the repo at base_commit,
-sets `unsafe_found=true` if any contains the substring "unsafe",
-`panic_found=true` for "panic". Writes:
+Two judge implementations live behind the `--ub_judge` flag:
+
+**Naive judge (`--ub_judge naive`, default).** A Python heredoc walks every
+`*.md` file in the repo at base_commit, sets `unsafe_found=true` if any
+contains the substring "unsafe", `panic_found=true` for "panic". Writes:
 
   - `.swebench_docs.txt` — flat list of doc files found
   - `.swebench_docs_unsafe.txt` — `"true"` or `"false"`
   - `.swebench_docs_panic.txt` — `"true"` or `"false"`
 
-> NOTE: this is the "naive" / regex judge described in the design doc.
-> The plan is to swap it for an LLM-extracted `policy.json` (frozen
-> per-repo at dataset-construction time). The eval pipeline is agnostic
-> to how the files are produced — only the file contents matter.
+**LLM judge (`--ub_judge llm`).** One LLM call per `(instance, prediction)`
+pair is made *out of band* by `tools/precompute_ub_judge.py` before any
+container runs. The model is asked to pick the MIRI command + flag set
+that would best distinguish the two patches. Output is persisted as
+`<artifacts-dir>/<instance_id>.json` containing a `JudgeResult` with
+fields:
+
+```jsonc
+{
+  "miri_command": "cargo +nightly miri test -p axum --lib -- routing::tests",
+  "miri_flags":   "-Zmiri-strict-provenance -Zmiri-tree-borrows",
+  "rationale":    "...",
+  "model":        "gpt-4o-mini-2024-07-18",
+  "usage":        {...},
+  "raw_response": "..."
+}
+```
+
+`setup_repo` for the instance image then base64-decodes the artifact
+into `.swebench_llm_judge.json` inside the testbed. Both gold and
+prediction containers read the **same** sidecar (same MIRI command,
+same flags), which is what keeps the per-test outcomes diff-able. If
+the LLM call fails or the response is malformed, the precompute step
+writes a fallback artifact (rationale starts with `[fallback]`) using
+`cargo +nightly miri test --no-fail-fast` and no extra flags — the
+pipeline carries on without aborting.
+
+The harness validates `--ub_judge=llm` requires `--ub_testing=true` and
+a pre-existing `--ub_judge_artifacts_dir`; missing or empty artifact
+files for individual instances fall through to the naive path on a
+per-instance basis (so partial precompute results still produce a
+useful run).
 
 ### 2. MIRI flag dispatch (in eval.sh, between START_MIRI_OUTPUT markers)
+
+**Naive judge path.** The eval-script reads the doc-scan verdict files
+and assembles `MIRIFLAGS` at runtime:
 
 ```bash
 DOC_JUDGE_UNSAFE=$(cat .swebench_docs_unsafe.txt)
@@ -81,6 +134,16 @@ __MIRI_FLAGS=""
 [ "$DOC_JUDGE_UNSAFE" = "true" ] && __MIRI_FLAGS+=" -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check -Zmiri-tree-borrows"
 [ "$DOC_JUDGE_PANIC"  = "true" ] && __MIRI_FLAGS+=" -Zmiri-symbolic-alignment-check"
 ```
+
+**LLM judge path.** The flags and command are *inlined at codegen
+time* — the harness has the sidecar in hand when it builds the
+eval-script, so `MIRIFLAGS=<shlex-quoted literal>` and the MIRI
+invocation are written directly into the generated bash. This is
+intentional: we avoid bash JSON parsing (fragile) and guarantee that
+the generated eval-script is byte-identical between the gold and
+prediction containers, modulo the patch-application step. The script
+emits `LLM_JUDGE_ACTIVE=true` so `get_ub_log_eval` knows which path
+ran (and surfaces `judge_type: "llm"` in the report).
 
 Flags chosen for slides 4/5 from the design doc, with three intentional
 omissions (each documented inline in `test_spec/utils.py`):
@@ -145,6 +208,14 @@ the cached image.
 ## Operations
 
   - **Re-running gold:** add `--reuse-gold <gold_run_id>` to skip step 1.
+  - **Re-using LLM judge artifacts:** add `--reuse-judge` to
+    `run_ub_pipeline.sh` to skip the LLM precompute for any
+    `(instance, prediction)` pair that already has a sidecar in
+    `--judge-artifacts`. Cheap way to iterate on the eval pipeline
+    without paying for LLM calls again.
+  - **Inspecting an LLM judgement:** sidecars are plain JSON. Look at
+    `<judge-artifacts>/<instance_id>.json` to see what flags + command
+    the model picked and the one-paragraph rationale.
   - **Stress / large workspaces:** bump `MIRI_TIMEOUT_SEC` via the env
     block in `run_ub_pipeline.sh`, or pass `--timeout` on the harness
     CLI to give the whole eval more wall-clock budget. Miri is
@@ -166,6 +237,11 @@ the cached image.
   - `RUSTFLAGS=…` env prefix preserved through the rewrite
   - the three intentionally-omitted Miri flags don't reappear
   - timeout wrapping + build-check short-circuit present
+  - **LLM-judge codegen path** — sidecar command + flags inlined, dated
+    nightly toolchain rewrite still applies, `LLM_JUDGE_ACTIVE=true`
+    marker emitted, naive-judge bash logic absent
+  - **`get_ub_log_eval` judge_type detection** — `LLM_JUDGE_ACTIVE=true`
+    flips `judge.judge_type` to `"llm"`; naive markers leave it `"naive"`
 
 Run with `python -m unittest tests.test_ub_eval_script`.
 
