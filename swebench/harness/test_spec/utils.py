@@ -420,24 +420,39 @@ _NIGHTLY_TOOLCHAIN_SETUP = [
     '  __NIGHTLY_TC="nightly"',
     'fi',
     'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
-    # Some instance repos don't ship a Cargo.lock at base_commit (axum is
-    # one example). The env-image `cargo build` step then leaves one
-    # behind, written by the env's *stable* cargo — current stable emits
-    # `version = 4` lockfiles, which the dated nightly we just resolved
-    # (e.g. 1.70 from 2023-04-12) can't parse:
-    #     error: failed to parse lock file ...
-    #       lock file version `4` was found, but this version of Cargo
-    #       does not understand this lock file
-    # Detect that case by probing with the dated cargo; if it can't read
-    # the lockfile, regenerate it with the dated cargo so miri can.
-    # Cargo.toml is identical between gold and prediction containers, so
-    # both sides re-resolve to the same dep set — the differential stays
-    # meaningful even after we throw away the env-time lockfile.
+    # Two ecosystem-drift mitigations rolled into one probe:
+    #
+    # (A) Some instance repos don't ship a Cargo.lock at base_commit
+    #     (axum is one). The env-image `cargo build` step then leaves
+    #     a fresh lockfile written by the env's *stable* cargo —
+    #     current stable emits `version = 4` lockfiles which the
+    #     dated nightly we resolved above (e.g. 1.70 from 2023-04-12)
+    #     refuses to parse. -> regenerate the lockfile with dated cargo.
+    #
+    # (B) After regeneration, the dated cargo may STILL fail because
+    #     the current crates.io top-of-tree pulls in transitive deps
+    #     using `edition = "2024"` (stabilized in Rust 1.85, Feb 2025),
+    #     which an older cargo can't parse:
+    #         this version of Cargo is older than the `2024` edition...
+    #     -> fall back to plain `nightly`. We lose the era-pinning
+    #     guarantee, but BOTH gold and prediction containers run the
+    #     same fallback toolchain, so the differential signal is still
+    #     meaningful — just under a more-modern Miri than the original
+    #     code was written for.
     'if [ -f Cargo.lock ] && ! cargo +$__NIGHTLY_TC tree --quiet >/dev/null 2>&1; then',
-    '  echo "[miri] Cargo.lock unreadable by $__NIGHTLY_TC; regenerating"',
+    '  echo "[miri] dated cargo can\'t read Cargo.lock; regenerating"',
     '  rm -f Cargo.lock',
-    '  cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -20 \\',
-    '    || echo "[miri] generate-lockfile failed; build will likely fail too"',
+    '  if ! cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10; then',
+    '    echo "[miri] dated $__NIGHTLY_TC can\'t resolve current deps either; falling back to plain nightly"',
+    '    rustup toolchain install nightly --profile minimal --no-self-update --component miri 2>&1 | tail -5 || true',
+    '    __NIGHTLY_TC="nightly"',
+    '    echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC (fallback)"',
+    '    # Retry the lockfile regen with the fallback toolchain so the',
+    '    # subsequent build doesn\'t reuse the half-broken state above.',
+    '    rm -f Cargo.lock',
+    '    cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10 \\',
+    '      || echo "[miri] generate-lockfile failed on fallback too; build will likely fail"',
+    '  fi',
     'fi',
 ]
 
