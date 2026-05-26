@@ -8,7 +8,7 @@ a structured artifact describing how to differentially Miri-test them:
       "miri_command": "cargo +nightly miri test -p axum --lib -- ...",
       "miri_flags":   "-Zmiri-strict-provenance -Zmiri-tree-borrows",
       "rationale":    "...short CoT excerpt...",
-      "model":        "gpt-4o-mini-2024-07-18",
+      "model":        "gpt-5.4-mini-2026-03-17",
       "usage":        {...token counts...}
     }
 
@@ -76,7 +76,7 @@ MIRI_FLAGS: list[str] = [
 ]
 
 # Default model. Override with --ub_judge_model on the CLI.
-DEFAULT_MODEL = "gpt-4o-mini-2024-07-18"
+DEFAULT_MODEL = "gpt-5.4-mini-2026-03-17"
 
 
 @dataclass
