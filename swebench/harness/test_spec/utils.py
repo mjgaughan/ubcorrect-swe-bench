@@ -420,39 +420,28 @@ _NIGHTLY_TOOLCHAIN_SETUP = [
     '  __NIGHTLY_TC="nightly"',
     'fi',
     'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
-    # Two ecosystem-drift mitigations rolled into one probe:
+    # Lockfile-version mitigation (one of two ecosystem-drift fixes).
     #
-    # (A) Some instance repos don't ship a Cargo.lock at base_commit
-    #     (axum is one). The env-image `cargo build` step then leaves
-    #     a fresh lockfile written by the env's *stable* cargo —
-    #     current stable emits `version = 4` lockfiles which the
-    #     dated nightly we resolved above (e.g. 1.70 from 2023-04-12)
-    #     refuses to parse. -> regenerate the lockfile with dated cargo.
+    # Some instance repos don't ship a Cargo.lock at base_commit (axum
+    # is one). The env-image `cargo build` step then leaves a fresh
+    # lockfile written by the env's *stable* cargo — current stable
+    # emits `version = 4` lockfiles, which the dated nightly we
+    # resolved above (e.g. 1.70 from 2023-04-12) refuses to parse:
+    #     error: failed to parse lock file
+    #       lock file version `4` was found...
+    # Regenerate with the dated cargo so miri can read it. Cargo.toml
+    # is identical between gold and prediction containers, so both
+    # sides re-resolve to the same dep set — differential signal
+    # survives even after we throw away the env-time lockfile.
     #
-    # (B) After regeneration, the dated cargo may STILL fail because
-    #     the current crates.io top-of-tree pulls in transitive deps
-    #     using `edition = "2024"` (stabilized in Rust 1.85, Feb 2025),
-    #     which an older cargo can't parse:
-    #         this version of Cargo is older than the `2024` edition...
-    #     -> fall back to plain `nightly`. We lose the era-pinning
-    #     guarantee, but BOTH gold and prediction containers run the
-    #     same fallback toolchain, so the differential signal is still
-    #     meaningful — just under a more-modern Miri than the original
-    #     code was written for.
+    # The OTHER drift problem (transitive deps using edition=2024 that
+    # the dated cargo can't parse) is handled at miri build-check time
+    # in _build_miri_runner_block by retrying with plain `nightly`.
     'if [ -f Cargo.lock ] && ! cargo +$__NIGHTLY_TC tree --quiet >/dev/null 2>&1; then',
     '  echo "[miri] dated cargo can\'t read Cargo.lock; regenerating"',
     '  rm -f Cargo.lock',
-    '  if ! cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10; then',
-    '    echo "[miri] dated $__NIGHTLY_TC can\'t resolve current deps either; falling back to plain nightly"',
-    '    rustup toolchain install nightly --profile minimal --no-self-update --component miri 2>&1 | tail -5 || true',
-    '    __NIGHTLY_TC="nightly"',
-    '    echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC (fallback)"',
-    '    # Retry the lockfile regen with the fallback toolchain so the',
-    '    # subsequent build doesn\'t reuse the half-broken state above.',
-    '    rm -f Cargo.lock',
-    '    cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10 \\',
-    '      || echo "[miri] generate-lockfile failed on fallback too; build will likely fail"',
-    '  fi',
+    '  cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10 \\',
+    '    || echo "[miri] generate-lockfile failed; build check will retry with plain nightly"',
     'fi',
 ]
 
@@ -484,6 +473,14 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
     the naive path this is `"$__MIRI_FLAGS"` (a bash var assembled
     upstream); for the LLM path it's the literal flag list pinned by the
     judge.
+
+    The build-check captures cargo's stderr to a log file; if the build
+    fails with the "newer than the 2024 edition" signature (transitive
+    dep from current crates.io requiring an edition the dated nightly
+    can't parse), we install + retry with plain `nightly`. We lose the
+    era-pinning guarantee, but both gold and prediction containers run
+    the same fallback toolchain, so the differential signal survives —
+    just under a more-modern Miri than the original code era.
     """
     # Ensure --no-fail-fast is a cargo arg, not after `--`.
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
@@ -496,10 +493,40 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
         # for one instance, kill the miri invocation and leave the
         # per-test bucket empty.
         ': "${MIRI_TIMEOUT_SEC:=3600}"',
+        '__MIRI_BUILD_LOG=$(mktemp -t miri_build.XXXXXX.log)',
         # `cargo miri test --no-run` is the cheap "did this even compile
         # under Miri" check. Skip the actual run on dead-builds.
-        'echo "[miri] build check (timeout=${MIRI_TIMEOUT_SEC}s)"',
-        f'if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_build_check} 2>&1; then',
+        'echo "[miri] build check (timeout=${MIRI_TIMEOUT_SEC}s) with $__NIGHTLY_TC"',
+        f'if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_build_check} 2>&1 | tee "$__MIRI_BUILD_LOG"; then',
+        '  __MIRI_BUILD_OK=1',
+        'else',
+        '  __MIRI_BUILD_OK=0',
+        'fi',
+        # Edition-2024 fallback: if the dated nightly tripped on a
+        # transitive dep that uses edition=2024 (stabilised in Rust
+        # 1.85, Feb 2025), reinstall plain `nightly`, regenerate the
+        # lockfile with it, and retry the build check once.
+        'if [ "$__MIRI_BUILD_OK" != "1" ] && [ "$__NIGHTLY_TC" != "nightly" ] && \\',
+        '   grep -qE "older than the .2024. edition|only supports .2015., .2018., and .2021. editions" "$__MIRI_BUILD_LOG"; then',
+        '  echo "[miri] dated $__NIGHTLY_TC can\'t parse edition=2024 in transitive deps; falling back to plain nightly"',
+        '  rustup toolchain install nightly --profile minimal --no-self-update --component miri 2>&1 | tail -5 || true',
+        '  __NIGHTLY_TC="nightly"',
+        '  echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC (fallback)"',
+        '  # Regenerate the lockfile with the new toolchain so it picks',
+        '  # a resolution that THIS cargo can read all the way through.',
+        '  rm -f Cargo.lock',
+        '  cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10 || true',
+        # Need to rebuild miri_invocation/build_check strings in bash
+        # since they were baked at codegen time with the original
+        # $__NIGHTLY_TC value. The rewrites above used the *literal*
+        # string "+$__NIGHTLY_TC" so re-expansion picks up the new
+        # value automatically — sanity check that's still true:
+        f'  echo "[miri] retry build check with $__NIGHTLY_TC"',
+        f'  if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_build_check} 2>&1 | tee "$__MIRI_BUILD_LOG"; then',
+        '    __MIRI_BUILD_OK=1',
+        '  fi',
+        'fi',
+        'if [ "$__MIRI_BUILD_OK" = "1" ]; then',
         '  echo "[miri] build ok; running tests"',
         # `|| true` because timeout exits 124 on kill and miri exits non-
         # zero on any UB hit; either way the eval script needs to continue
@@ -508,6 +535,7 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
         'else',
         '  echo "[miri] build failed or timed out; skipping test run"',
         'fi',
+        'rm -f "$__MIRI_BUILD_LOG"',
     ]
 
 

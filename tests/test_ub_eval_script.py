@@ -177,10 +177,13 @@ class TestUbEvalScript(unittest.TestCase):
     def test_build_check_then_run(self):
         cmd = make_miri_eval_block(["cargo test --workspace"])
         flat = _flatten(cmd)
-        # Build-check line uses --no-run; run line does not.
+        # Build-check uses --no-run; run line does not. After the
+        # edition-2024 fallback was added there are exactly two
+        # build-check lines (initial + retry-with-plain-nightly) and
+        # exactly one run line.
         no_run_lines = [l for l in flat if "--no-run" in l and "miri test" in l]
         run_lines = [l for l in flat if "miri test" in l and "--no-run" not in l and "timeout" in l]
-        self.assertEqual(len(no_run_lines), 1, f"expected exactly 1 build-check line, got {no_run_lines}")
+        self.assertEqual(len(no_run_lines), 2, f"expected initial + retry build-check, got {no_run_lines}")
         self.assertGreaterEqual(len(run_lines), 1, "expected at least one real-run line")
 
     # --- dated nightly toolchain resolution --------------------------------
@@ -284,7 +287,9 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
             l for l in flat
             if "miri test" in l and "--no-run" not in l and "timeout" in l
         ]
-        self.assertEqual(len(no_run_lines), 1)
+        # After the edition-2024 fallback was added there are two
+        # --no-run lines (initial + retry); still one real run line.
+        self.assertEqual(len(no_run_lines), 2)
         self.assertGreaterEqual(len(run_lines), 1)
         for line in no_run_lines + run_lines:
             idx_dd = line.find(" -- ")
