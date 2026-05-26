@@ -84,11 +84,19 @@ if ! docker ps >/dev/null 2>&1 && command -v sg >/dev/null && getent group docke
 fi
 
 _run_evaluation() {
-    local cmd="python -m swebench.harness.run_evaluation $*"
+    # Pass args through as an array so empty values (like --namespace '')
+    # survive without being collapsed by the shell. Using `eval` here
+    # word-splits the joined string and silently drops empty tokens —
+    # which manifested as `argument -n/--namespace: expected one argument`
+    # at the harness CLI.
     if [[ -n "$_docker_group_prefix" ]]; then
-        $_docker_group_prefix "$cmd"
+        # `sg` runs its argument as a single shell command string, so we
+        # have to printf-quote each arg back to a safe shell literal.
+        local quoted
+        quoted=$(printf '%q ' python -m swebench.harness.run_evaluation "$@")
+        sg docker -c "$quoted"
     else
-        eval "$cmd"
+        python -m swebench.harness.run_evaluation "$@"
     fi
 }
 
@@ -96,7 +104,7 @@ _run_evaluation() {
 # prediction) pair; writes <judge_artifacts>/<instance_id>.json. Both
 # the gold and patch harness runs below read from this dir so they
 # share the same MIRI command per instance.
-JUDGE_EXTRA_FLAGS=""
+JUDGE_EXTRA_FLAGS=()
 if [[ "$JUDGE" == "llm" ]]; then
     if [[ -z "$JUDGE_ARTIFACTS" ]]; then
         JUDGE_ARTIFACTS="logs/ub_judge/${ts}"
@@ -111,7 +119,7 @@ if [[ "$JUDGE" == "llm" ]]; then
     [[ -n "$JUDGE_MODEL"  ]] && JUDGE_ARGS+=(--model "$JUDGE_MODEL")
     $REUSE_JUDGE         && JUDGE_ARGS+=(--skip_existing)
     python -m tools.precompute_ub_judge "${JUDGE_ARGS[@]}"
-    JUDGE_EXTRA_FLAGS="--ub_judge llm --ub_judge_artifacts_dir ${JUDGE_ARTIFACTS}"
+    JUDGE_EXTRA_FLAGS=(--ub_judge llm --ub_judge_artifacts_dir "$JUDGE_ARTIFACTS")
 fi
 
 # Step 1: gold patches under --ub_testing (skip if --reuse-gold provided).
@@ -141,7 +149,7 @@ PY
         --cache_level env \
         --namespace "" \
         --ub_testing true \
-        $JUDGE_EXTRA_FLAGS \
+        "${JUDGE_EXTRA_FLAGS[@]}" \
         --timeout "$TIMEOUT"
     GOLD_RUN_ID="$GOLD_TAG"
 else
@@ -160,7 +168,7 @@ _run_evaluation \
     --namespace "" \
     --ub_testing true \
     --ub_baseline_run_id "$GOLD_RUN_ID" \
-    $JUDGE_EXTRA_FLAGS \
+    "${JUDGE_EXTRA_FLAGS[@]}" \
     --timeout "$TIMEOUT"
 
 # Summary
