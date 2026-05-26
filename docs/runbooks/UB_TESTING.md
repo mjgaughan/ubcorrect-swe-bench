@@ -256,6 +256,17 @@ Run with `python -m unittest tests.test_ub_eval_script`.
     so they don't contribute to `patch_fails_correctness`. Same
     problem affects the gold side, which means the diff just has no
     data for those instances.
+  - **Cargo.lock format drift.** Repos that don't ship Cargo.lock at
+    base_commit (axum is one) get a fresh lockfile generated at env
+    build time by the env image's *current-stable* cargo. Current
+    stable cargo emits `version = 4` lockfiles; the dated nightly we
+    resolve from the base commit's date is often older than that
+    (e.g. 1.70 from 2023-04-12) and refuses to parse v4. The eval
+    script detects this with `cargo +$__NIGHTLY_TC tree --quiet`; on
+    failure it drops the env-time lockfile and runs
+    `cargo +$__NIGHTLY_TC generate-lockfile`, so miri sees a lockfile
+    its cargo can read. Same Cargo.toml on both sides means both
+    re-resolve identically — the differential signal survives.
   - **Miri-incompatible tests under isolation.** Tests that hit
     `std::env`, real syscalls, FFI, threads on some platforms, etc.
     fail under Miri even on stable. The differential framing handles
