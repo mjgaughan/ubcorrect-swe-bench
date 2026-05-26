@@ -247,15 +247,34 @@ Run with `python -m unittest tests.test_ub_eval_script`.
 
 ## Known issues / filterable false signals
 
-  - **Miri-vs-nightly ecosystem drift.** Some instance Cargo.locks pin
-    crates whose code no longer compiles under current nightly rustc
-    (e.g. ahash 0.8.3's removed `stdsimd` feature, time 0.3 vs
-    edition2024). The pipeline catches this in
-    `report["ub_testing"]["miri_invocation_succeeded"]: False`. The
-    bucketer counts these as `missing_in_*` rather than `regressed`
-    so they don't contribute to `patch_fails_correctness`. Same
-    problem affects the gold side, which means the diff just has no
-    data for those instances.
+  - **Miri-vs-nightly ecosystem drift.** Two distinct forms, both
+    auto-mitigated at eval time; if either mitigation kicks in look
+    for `MIRI_NIGHTLY_TC=... (fallback)` in the eval log.
+
+    - **Dated cargo can't read the env-time lockfile.** Current stable
+      cargo emits `version = 4`; nightlies from <Feb 2025 can't parse
+      that. The pre-build probe in `_NIGHTLY_TOOLCHAIN_SETUP` detects
+      this with `cargo +$__NIGHTLY_TC tree --quiet` and regenerates
+      the lockfile with the dated cargo.
+
+    - **Dated cargo can't parse `edition = "2024"` in transitive
+      deps.** Even after lockfile regen, current crates.io
+      top-of-tree may pull in deps (getrandom 0.4, time-macros 0.2.27,
+      etc.) using edition 2024 — stabilized Rust 1.85, Feb 2025. The
+      miri `--no-run` build check captures the failure log; if it
+      matches the edition-2024 error signature, we reinstall plain
+      `nightly`, regenerate the lockfile with it, and retry the build
+      check once. We lose the era-pinning guarantee, but both gold and
+      prediction containers run the same fallback toolchain — the
+      differential signal still holds, just under a more-modern Miri
+      than the original code era.
+
+    If the build still fails after fallback, the per-instance report
+    records `miri_invocation_succeeded: False` and the bucketer
+    counts the instance as `missing_in_*` (no contribution to
+    `patch_fails_correctness`). Cargo.lock pins that *no* current
+    toolchain can resolve (e.g. yanked crates) are still in this
+    category.
   - **Cargo.lock format drift.** Repos that don't ship Cargo.lock at
     base_commit (axum is one) get a fresh lockfile generated at env
     build time by the env image's *current-stable* cargo. Current
