@@ -420,6 +420,25 @@ _NIGHTLY_TOOLCHAIN_SETUP = [
     '  __NIGHTLY_TC="nightly"',
     'fi',
     'echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC"',
+    # Some instance repos don't ship a Cargo.lock at base_commit (axum is
+    # one example). The env-image `cargo build` step then leaves one
+    # behind, written by the env's *stable* cargo — current stable emits
+    # `version = 4` lockfiles, which the dated nightly we just resolved
+    # (e.g. 1.70 from 2023-04-12) can't parse:
+    #     error: failed to parse lock file ...
+    #       lock file version `4` was found, but this version of Cargo
+    #       does not understand this lock file
+    # Detect that case by probing with the dated cargo; if it can't read
+    # the lockfile, regenerate it with the dated cargo so miri can.
+    # Cargo.toml is identical between gold and prediction containers, so
+    # both sides re-resolve to the same dep set — the differential stays
+    # meaningful even after we throw away the env-time lockfile.
+    'if [ -f Cargo.lock ] && ! cargo +$__NIGHTLY_TC tree --quiet >/dev/null 2>&1; then',
+    '  echo "[miri] Cargo.lock unreadable by $__NIGHTLY_TC; regenerating"',
+    '  rm -f Cargo.lock',
+    '  cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -20 \\',
+    '    || echo "[miri] generate-lockfile failed; build will likely fail too"',
+    'fi',
 ]
 
 
