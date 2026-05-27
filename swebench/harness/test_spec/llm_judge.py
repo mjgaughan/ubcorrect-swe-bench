@@ -53,19 +53,22 @@ logger = logging.getLogger(__name__)
 # *disable* UB detection rather than enable it). The LLM picks from
 # this menu, which keeps the rendered command grep-friendly downstream
 # and avoids invented flags.
+# Only flags confirmed present in nightly-2024-05-17 (the oldest dated
+# nightly the harness is likely to pin for recent-era instances).
+# Flags removed because they were introduced after 2024-05-17:
+#   -Zmiri-recursive-validation      (too new)
+#   -Zmiri-tree-borrows-implicit-writes (too new)
+#   -Zmiri-many-seeds-keep-going     (too new)
+#   -Zmiri-deterministic-floats      (too new)
 MIRI_FLAGS: list[str] = [
     "-Zmiri-strict-provenance",
     "-Zmiri-symbolic-alignment-check",
     "-Zmiri-tree-borrows",
-    "-Zmiri-tree-borrows-implicit-writes",
-    "-Zmiri-recursive-validation",
     "-Zmiri-deterministic-concurrency",
-    "-Zmiri-deterministic-floats",
     "-Zmiri-preemption-rate=<rate>",
     "-Zmiri-num-cpus=<num>",
     "-Zmiri-seed=<num>",
     "-Zmiri-many-seeds=<from>..<to>",
-    "-Zmiri-many-seeds-keep-going",
     "-Zmiri-permissive-provenance",
     "-Zmiri-address-reuse-rate=<rate>",
     "-Zmiri-address-reuse-cross-thread-rate=<rate>",
