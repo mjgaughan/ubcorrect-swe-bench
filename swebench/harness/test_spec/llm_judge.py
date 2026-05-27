@@ -104,7 +104,7 @@ class JudgeResult:
 _SYSTEM = """You are an expert Rust programmer specializing in differential \
 test design under MIRI. Your job is to pick a MIRI execution that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
-expose the kind of undefined behavior that (1) the project documentation governs \ 
+expose the kind of undefined behavior that (1) the project coding documentation governs \ 
 and (2) the two patches below could plausibly differ on.
 
 The output must be runnable verbatim against a checked-out copy of the \
@@ -129,6 +129,7 @@ test --no-fail-fast` and explain in RATIONALE.
 _USER = """Repo: {repo}
 Instance: {instance_id}
 Base commit: {base_commit}
+Project coding documentation: {documentation}
 
 Gold patch (the canonical fix):
 ```diff
@@ -144,6 +145,61 @@ Pick the MIRI flags and command that would best distinguish these two \
 patches if they actually behave differently in the presence of UB."""
 
 
+# Documentation file names to look for in the repo root, in priority order.
+# The first one found is used; all found files are concatenated if multiple
+# exist.
+_DOC_FILENAMES: list[str] = [
+    "CODING.md",
+    "CONTRIBUTING.md",
+    "code_style.md",
+    "SECURITY.md",
+]
+
+
+def load_project_docs(repo_root: str) -> str:
+    """Return the concatenated text of any recognised coding-doc files found
+    under *repo_root*, or an empty string if none exist.
+
+    Looks for the following files (case-sensitive) directly under the repo
+    root, in this order:
+        CODING.md, CONTRIBUTING.md, code_style.md, SECURITY.md
+
+    Each found file is included as a labelled section so the LLM can
+    distinguish them.  Files that exist but are empty are silently skipped.
+    """
+    root = os.getcwd() if repo_root is None else repo_root
+    # Build a name->path map: for each target filename walk the whole tree
+    # and keep the shallowest match (fewest path components wins).
+    found: dict[str, str] = {}
+    for dirpath, _, filenames in os.walk(root):
+        for name in _DOC_FILENAMES:
+            if name in filenames and name not in found:
+                found[name] = os.path.join(dirpath, name)
+        # Stop descending once we have all targets.
+        if len(found) == len(_DOC_FILENAMES):
+            break
+
+    sections: list[str] = []
+    for name in _DOC_FILENAMES:          # preserve the canonical ordering
+        path = found.get(name)
+        if path is None:
+            continue
+        try:
+            text = open(path).read().strip()
+        except OSError as exc:
+            logger.warning("Could not read %s: %s", path, exc)
+            continue
+        if not text:
+            continue
+        rel = os.path.relpath(path, root)
+        sections.append(f"### {rel}\n\n{text}")
+        logger.debug("Loaded project doc: %s (%d chars)", path, len(text))
+    if not sections:
+        logger.debug("No project coding docs found under %s", root)
+        return "(none found)"
+    return "\n\n".join(sections)
+
+
 def render_system_prompt() -> str:
     return _SYSTEM.format(flags="\n  ".join(MIRI_FLAGS))
 
@@ -155,6 +211,7 @@ def render_user_prompt(
     base_commit: str,
     gold_patch: str,
     prediction_patch: str,
+    documentation: str = "(none found)",
 ) -> str:
     return _USER.format(
         instance_id=instance_id,
@@ -162,6 +219,7 @@ def render_user_prompt(
         base_commit=base_commit,
         gold_patch=gold_patch,
         prediction_patch=prediction_patch,
+        documentation=documentation,
     )
 
 
@@ -311,6 +369,7 @@ def judge_patches(
     instance: dict,
     prediction_patch: str,
     model: str = DEFAULT_MODEL,
+    repo_root: Optional[str] = None,
 ) -> JudgeResult:
     """Return a JudgeResult for (instance.patch, prediction_patch).
 
@@ -318,15 +377,24 @@ def judge_patches(
     pair, before the harness runs. Result is persisted as a sidecar
     and consumed by both gold and prediction containers via setup_repo.
 
+    *repo_root* is the local path to a checkout of the repo (used to
+    load any CODING.md / CONTRIBUTING.md / code_style.md / SECURITY.md
+    files that inform the LLM's flag selection).  When omitted the
+    current working directory is tried, which is correct when this
+    function is called from inside a checked-out worktree.
+
     Failures (LLM down, parse mismatch, etc.) are recovered into a
     safe default JudgeResult that runs `cargo +nightly miri test` with
     no extra flags. The caller can detect this from `rationale`:
     starts with `[fallback]`.
     """
-    gold_patch = instance.get("patch", "") or ""
+    gold_patch = instance.get("patch", "") or instance.get("model_patch", "") or ""
     instance_id = instance.get("instance_id", "")
     repo = instance.get("repo", "")
     base_commit = instance.get("base_commit", "")
+
+    docs_root = repo_root if repo_root is not None else os.getcwd()
+    documentation = load_project_docs(docs_root)
 
     system = render_system_prompt()
     user = render_user_prompt(
@@ -335,6 +403,7 @@ def judge_patches(
         base_commit=base_commit,
         gold_patch=gold_patch,
         prediction_patch=prediction_patch,
+        documentation=documentation,
     )
     try:
         raw, usage = _call_llm(system, user, model=model)
