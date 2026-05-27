@@ -25,6 +25,8 @@ import json
 import logging
 import os
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -64,8 +66,17 @@ def main() -> int:
     parser.add_argument(
         "--max_workers",
         type=int,
-        default=4,
-        help="Parallel LLM calls. Watch rate limits; default 4 is conservative.",
+        default=1,
+        help="Parallel LLM calls. Default 1 avoids rate limits; raise with care.",
+    )
+    parser.add_argument(
+        "--rps",
+        type=float,
+        default=0.5,
+        help=(
+            "Maximum requests per second across all workers. "
+            "Default 0.5 (one request every 2 s). Set 0 to disable throttling."
+        ),
     )
     parser.add_argument(
         "--skip_existing",
@@ -120,10 +131,26 @@ def main() -> int:
     fallbacks = 0
     errors = 0
 
+    # Token-bucket throttle: at most `rps` requests per second globally.
+    _throttle_lock = threading.Lock()
+    _throttle_next_allowed: list[float] = [0.0]  # mutable cell for closure
+
+    def _throttle() -> None:
+        if args.rps <= 0:
+            return
+        min_interval = 1.0 / args.rps
+        with _throttle_lock:
+            now = time.monotonic()
+            wait = _throttle_next_allowed[0] - now
+            if wait > 0:
+                time.sleep(wait)
+            _throttle_next_allowed[0] = time.monotonic() + min_interval
+
     def _judge_one(payload):
         inst, pred = payload
         iid = inst["instance_id"]
         try:
+            _throttle()
             result = judge_patches(
                 instance=inst,
                 prediction_patch=pred.get("model_patch", "") or "",
@@ -144,7 +171,11 @@ def main() -> int:
                 continue
             if result.rationale.startswith("[fallback]"):
                 fallbacks += 1
-                logger.warning("%s: LLM call failed, wrote fallback (%s)", iid, path)
+                logger.warning(
+                    "%s: LLM call failed, wrote fallback sidecar (%s). "
+                    "Rationale: %s",
+                    iid, path, result.rationale,
+                )
             else:
                 successes += 1
                 logger.info("%s -> %s", iid, path)

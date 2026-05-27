@@ -31,14 +31,18 @@ import json
 import logging
 import os
 import re
+import time
+import random
 import traceback
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
 try:
     from litellm import completion  # type: ignore
+    from litellm.exceptions import RateLimitError as LiteLLMRateLimitError  # type: ignore
 except ImportError:  # pragma: no cover - litellm is optional at runtime
     completion = None  # type: ignore
+    LiteLLMRateLimitError = Exception  # type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +176,10 @@ def _ensure_api_key() -> None:
         )
 
 
+_RATE_LIMIT_BASE_DELAY = 10.0   # seconds before first retry after a 429
+_RATE_LIMIT_MAX_DELAY  = 120.0  # cap on exponential backoff
+
+
 def _call_llm(
     system: str,
     user: str,
@@ -179,9 +187,18 @@ def _call_llm(
     model: str,
     temperature: float = 0.0,
     max_tokens: int = 1024,
-    num_retries: int = 3,
+    max_retries: int = 8,
 ) -> tuple[str, dict]:
-    """Single-completion call. Returns (response_text, usage_dict)."""
+    """Single-completion call with exponential backoff on rate-limit errors.
+
+    litellm's built-in ``num_retries`` fast-retries without waiting, so it
+    hits the same 429 wall every time.  We handle rate-limit errors ourselves:
+    each consecutive 429 doubles the wait (with ±25 % jitter), capped at
+    ``_RATE_LIMIT_MAX_DELAY`` seconds.  Other exceptions are re-raised
+    immediately.
+
+    Returns (response_text, usage_dict).
+    """
     if completion is None:
         raise RuntimeError(
             "litellm is not installed. `pip install litellm` or use "
@@ -194,20 +211,36 @@ def _call_llm(
     ]
     logger.debug("LLM judge system prompt:\n%s", system[:500])
     logger.debug("LLM judge user prompt:\n%s", user[:500])
-    response = completion(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        num_retries=num_retries,
-        stream=False,
-    )
-    choices = response.choices
-    if not choices:
-        raise RuntimeError(f"LLM returned no choices for model={model}")
-    text = choices[0].message.content
-    usage = dict(response.usage) if hasattr(response, "usage") else {}
-    return text, usage
+
+    delay = _RATE_LIMIT_BASE_DELAY
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = completion(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                num_retries=1,   # disable litellm's own retry; we do it here
+                stream=False,
+            )
+            choices = response.choices
+            if not choices:
+                raise RuntimeError(f"LLM returned no choices for model={model}")
+            text = choices[0].message.content
+            usage = dict(response.usage) if hasattr(response, "usage") else {}
+            return text, usage
+        except LiteLLMRateLimitError as exc:
+            if attempt == max_retries:
+                raise
+            jitter = random.uniform(0.75, 1.25)
+            wait = min(delay * jitter, _RATE_LIMIT_MAX_DELAY)
+            logger.warning(
+                "Rate limit hit (attempt %d/%d, model=%s). "
+                "Waiting %.1fs before retry. Error: %s",
+                attempt, max_retries, model, wait, exc,
+            )
+            time.sleep(wait)
+            delay = min(delay * 2, _RATE_LIMIT_MAX_DELAY)
 
 
 # ---------------------------------------------------------------------------

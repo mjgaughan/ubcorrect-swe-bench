@@ -25,6 +25,7 @@
 #       [--judge naive|llm]           # default: naive
 #       [--judge-model gpt-...]       # default from llm_judge.DEFAULT_MODEL
 #       [--judge-artifacts <dir>]     # default: logs/ub_judge/$(date)
+#       [--judge-rps 0.5]             # max LLM requests/sec (default: 0.5)
 #       [--reuse-judge]               # don't re-run LLM if artifact exists
 #       [--reuse-gold <existing_gold_run_id>]   # skip step 1 if you've run gold before
 #
@@ -39,12 +40,13 @@ DATASET=""
 PREDICTIONS=""
 GOLD_TAG=""
 PATCH_TAG=""
-MAX_WORKERS=4
+MAX_WORKERS=1
 TIMEOUT=7200
 REUSE_GOLD=""
 JUDGE="naive"
 JUDGE_MODEL=""
 JUDGE_ARTIFACTS=""
+JUDGE_RPS="5"
 REUSE_JUDGE=false
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \?//'; exit 1; }
@@ -61,6 +63,7 @@ while [[ $# -gt 0 ]]; do
         --judge)           JUDGE="$2";           shift 2 ;;
         --judge-model)     JUDGE_MODEL="$2";     shift 2 ;;
         --judge-artifacts) JUDGE_ARTIFACTS="$2"; shift 2 ;;
+        --judge-rps)       JUDGE_RPS="$2";       shift 2 ;;
         --reuse-judge)     REUSE_JUDGE=true;     shift   ;;
         -h|--help)         usage ;;
         *) echo "unknown arg: $1" >&2; usage ;;
@@ -116,7 +119,8 @@ if [[ "$JUDGE" == "llm" ]]; then
         --out_dir "$JUDGE_ARTIFACTS"
         --max_workers "$MAX_WORKERS"
     )
-    [[ -n "$JUDGE_MODEL"  ]] && JUDGE_ARGS+=(--model "$JUDGE_MODEL")
+    [[ -n "$JUDGE_MODEL" ]] && JUDGE_ARGS+=(--model "$JUDGE_MODEL")
+    [[ -n "$JUDGE_RPS"   ]] && JUDGE_ARGS+=(--rps "$JUDGE_RPS")
     $REUSE_JUDGE         && JUDGE_ARGS+=(--skip_existing)
     python -m tools.precompute_ub_judge "${JUDGE_ARGS[@]}"
     JUDGE_EXTRA_FLAGS=(--ub_judge llm --ub_judge_artifacts_dir "$JUDGE_ARTIFACTS")
