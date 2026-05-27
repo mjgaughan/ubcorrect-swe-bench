@@ -129,7 +129,8 @@ fi
 # Step 1: gold patches under --ub_testing (skip if --reuse-gold provided).
 if [[ -z "$REUSE_GOLD" ]]; then
     echo "[ub-pipeline] step 1/2: running GOLD with --ub_testing  (run_id=${GOLD_TAG})"
-    # Build a gold-predictions file from the dataset's `patch` field.
+    # Build a gold-predictions file from the dataset's patch field.
+    # Accepts either 'patch' (canonical SWE-bench) or 'model_patch'.
     GOLD_PREDS=$(mktemp -t ub_gold_preds.XXXXXX.jsonl)
     python3 - "$DATASET" "$GOLD_PREDS" <<'PY'
 import json, sys
@@ -138,10 +139,13 @@ with open(src) as f_in, open(dst, "w") as f_out:
     for line in f_in:
         if not line.strip(): continue
         d = json.loads(line)
+        patch = d.get("patch") or d.get("model_patch") or ""
+        if not patch:
+            print(f"WARNING: {d.get('instance_id')} has no patch/model_patch field", file=sys.stderr)
         f_out.write(json.dumps({
             "instance_id": d["instance_id"],
             "model_name_or_path": "gold",
-            "model_patch": d["patch"],
+            "model_patch": patch,
         }) + "\n")
 print(f"wrote {dst}", file=sys.stderr)
 PY

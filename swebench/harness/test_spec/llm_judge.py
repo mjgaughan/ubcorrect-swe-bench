@@ -8,7 +8,7 @@ a structured artifact describing how to differentially Miri-test them:
       "miri_command": "cargo +nightly miri test -p axum --lib -- ...",
       "miri_flags":   "-Zmiri-strict-provenance -Zmiri-tree-borrows",
       "rationale":    "...short CoT excerpt...",
-      "model":        "gpt-5.4-mini-2026-03-17",
+      "model":        "gpt-5.4-nano-2026-03-17",
       "usage":        {...token counts...}
     }
 
@@ -80,7 +80,7 @@ MIRI_FLAGS: list[str] = [
 ]
 
 # Default model. Override with --ub_judge_model on the CLI.
-DEFAULT_MODEL = "gpt-5.4-mini-2026-03-17"
+DEFAULT_MODEL = "gpt-5.4-nano-2026-03-17"
 
 
 @dataclass
@@ -104,8 +104,8 @@ class JudgeResult:
 _SYSTEM = """You are an expert Rust programmer specializing in differential \
 test design under MIRI. Your job is to pick a MIRI execution that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
-expose the kind of undefined behavior the two patches below could plausibly \
-differ on.
+expose the kind of undefined behavior that (1) the project documentation governs \ 
+and (2) the two patches below could plausibly differ on.
 
 The output must be runnable verbatim against a checked-out copy of the \
 repo, with no extra setup beyond what the harness already provides \
@@ -180,6 +180,31 @@ _RATE_LIMIT_BASE_DELAY = 10.0   # seconds before first retry after a 429
 _RATE_LIMIT_MAX_DELAY  = 120.0  # cap on exponential backoff
 
 
+def _serialize_usage(usage) -> dict:
+    """Recursively convert a litellm usage object to JSON-safe primitives.
+
+    litellm wraps token counts in pydantic-like objects (e.g.
+    ``CompletionTokensDetailsWrapper``) that are not directly
+    JSON-serialisable.  We walk the object and convert everything to plain
+    ints, floats, strings, dicts, or lists.
+    """
+    if usage is None:
+        return {}
+    if isinstance(usage, dict):
+        return {k: _serialize_usage(v) for k, v in usage.items()}
+    if isinstance(usage, (list, tuple)):
+        return [_serialize_usage(v) for v in usage]
+    if isinstance(usage, (int, float, str, bool)) or usage is None:
+        return usage  # type: ignore[return-value]
+    # Pydantic model or arbitrary wrapper — try model_dump first, then
+    # __dict__, then fall back to str so we never raise.
+    if hasattr(usage, "model_dump"):
+        return _serialize_usage(usage.model_dump())
+    if hasattr(usage, "__dict__"):
+        return _serialize_usage(vars(usage))
+    return str(usage)
+
+
 def _call_llm(
     system: str,
     user: str,
@@ -227,7 +252,7 @@ def _call_llm(
             if not choices:
                 raise RuntimeError(f"LLM returned no choices for model={model}")
             text = choices[0].message.content
-            usage = dict(response.usage) if hasattr(response, "usage") else {}
+            usage = _serialize_usage(response.usage) if hasattr(response, "usage") else {}
             return text, usage
         except LiteLLMRateLimitError as exc:
             if attempt == max_retries:
