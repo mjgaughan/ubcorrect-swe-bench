@@ -74,7 +74,7 @@ MIRI_FLAGS: list[str] = [
     "-Zmiri-track-alloc-id=<id>",
     "-Zmiri-track-pointer-tag=<tag>",
     "-Zmiri-track-weak-memory-loads",
-    "-Zmiri-isolation-error=<warn|warn-nobacktrace|hide|abort>",
+    "-Zmiri-isolation-error=warn",
     "-Zmiri-report-progress=<blocks>",
     "-Zmiri-backtrace=<0|1|full>",
 ]
@@ -104,13 +104,25 @@ class JudgeResult:
 _SYSTEM = """You are an expert Rust programmer specializing in differential \
 test design under MIRI. Your job is to pick a MIRI execution that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
-expose the kind of undefined behavior that (1) the project coding documentation governs \ 
+expose the kind of undefined behavior that (1) the project coding documentation governs \
 and (2) the two patches below could plausibly differ on.
 
 The output must be runnable verbatim against a checked-out copy of the \
 repo, with no extra setup beyond what the harness already provides \
 (nightly toolchain installed, cargo on PATH, repo at the patch's base \
 commit, model_patch applied).
+
+HARD CONSTRAINTS — violating any of these will cause the run to fail entirely:
+
+1. Do not add MIRIFLAGS or env vars to the command. The harness injects \
+MIRI_FLAGS separately; put all Miri flags in the MIRI_FLAGS line only.
+
+2. If the repo uses a custom global allocator (mimalloc, jemalloc, tcmalloc, \
+etc.) you MUST disable it by passing the relevant Cargo feature flag, e.g. \
+`--no-default-features` or `--features system-alloc`, so Miri does not \
+crash on the allocator's FFI shim. Check the Cargo.toml features for a \
+`system-alloc`, `mimalloc=false`, or similar toggle. If no such toggle \
+exists, limit the test target to a crate that does not pull in the allocator.
 
 Respond in exactly this format:
 

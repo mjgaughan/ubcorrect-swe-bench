@@ -16,7 +16,8 @@
 #
 # Usage:
 #   tools/run_ub_pipeline.sh \
-#       --dataset path/to/selected_65.jsonl \
+#       --dataset_name user2f86/rustbench \
+#       --split test                # default: test
 #       --predictions path/to/model_under_test_preds.jsonl \
 #       --gold-tag <some-label>       # default: gold_$(date)
 #       --patch-tag <some-label>      # default: patch_$(date)
@@ -29,6 +30,11 @@
 #       [--reuse-judge]               # don't re-run LLM if artifact exists
 #       [--reuse-gold <existing_gold_run_id>]   # skip step 1 if you've run gold before
 #
+# --dataset_name accepts a HuggingFace repo name or a local
+# .jsonl/.json/.parquet file with full SWE-bench instance fields.
+# Gold patch data is fetched from it automatically based on the
+# instance IDs present in --predictions; no local copy is required.
+#
 # Output:
 #   gold.<patch_tag>.json — the patch-run summary, with ub_per_instance
 #                          and ub_patch_regressed_ids embedded.
@@ -36,7 +42,8 @@
 
 set -euo pipefail
 
-DATASET=""
+DATASET_NAME=""
+SPLIT="test"
 PREDICTIONS=""
 GOLD_TAG=""
 PATCH_TAG=""
@@ -53,7 +60,8 @@ usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \?//'; exit 1; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --dataset)         DATASET="$2";         shift 2 ;;
+        --dataset_name)    DATASET_NAME="$2";    shift 2 ;;
+        --split)           SPLIT="$2";           shift 2 ;;
         --predictions)     PREDICTIONS="$2";     shift 2 ;;
         --gold-tag)        GOLD_TAG="$2";        shift 2 ;;
         --patch-tag)       PATCH_TAG="$2";       shift 2 ;;
@@ -70,7 +78,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-[[ -z "$DATASET"     ]] && { echo "--dataset is required" >&2; usage; }
+[[ -z "$DATASET_NAME" ]] && { echo "--dataset_name is required" >&2; usage; }
 [[ -z "$PREDICTIONS" ]] && { echo "--predictions is required" >&2; usage; }
 if [[ "$JUDGE" != "naive" && "$JUDGE" != "llm" ]]; then
     echo "--judge must be 'naive' or 'llm' (got: $JUDGE)" >&2; exit 1
@@ -114,7 +122,8 @@ if [[ "$JUDGE" == "llm" ]]; then
     fi
     echo "[ub-pipeline] step 0/2: LLM judge precompute -> ${JUDGE_ARTIFACTS}"
     JUDGE_ARGS=(
-        --dataset "$DATASET"
+        --dataset_name "$DATASET_NAME"
+        --split "$SPLIT"
         --predictions "$PREDICTIONS"
         --out_dir "$JUDGE_ARTIFACTS"
         --max_workers "$MAX_WORKERS"
@@ -129,21 +138,44 @@ fi
 # Step 1: gold patches under --ub_testing (skip if --reuse-gold provided).
 if [[ -z "$REUSE_GOLD" ]]; then
     echo "[ub-pipeline] step 1/2: running GOLD with --ub_testing  (run_id=${GOLD_TAG})"
-    # Build a gold-predictions file from the dataset's patch field.
-    # Accepts either 'patch' (canonical SWE-bench) or 'model_patch'.
+    # Build a gold-predictions file by fetching the canonical patch for each
+    # instance ID from the HF dataset. Only the IDs present in PREDICTIONS
+    # are fetched so we don't download the whole dataset unnecessarily.
     GOLD_PREDS=$(mktemp -t ub_gold_preds.XXXXXX.jsonl)
-    python3 - "$DATASET" "$GOLD_PREDS" <<'PY'
+    python3 - "$DATASET_NAME" "$SPLIT" "$PREDICTIONS" "$GOLD_PREDS" <<'PY'
 import json, sys
-src, dst = sys.argv[1], sys.argv[2]
-with open(src) as f_in, open(dst, "w") as f_out:
-    for line in f_in:
+from swebench.harness.utils import load_swebench_dataset
+
+dataset_name, split, preds_path, dst = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+
+# Collect instance IDs from the predictions file.
+instance_ids = []
+with open(preds_path) as f:
+    for line in f:
         if not line.strip(): continue
         d = json.loads(line)
-        patch = d.get("patch") or d.get("model_patch") or ""
+        if d.get("instance_id"):
+            instance_ids.append(d["instance_id"])
+
+if not instance_ids:
+    print("ERROR: no instance_ids found in predictions file", file=sys.stderr)
+    sys.exit(1)
+
+print(f"Fetching {len(instance_ids)} instance(s) from '{dataset_name}' (split='{split}')...", file=sys.stderr)
+instances = load_swebench_dataset(dataset_name, split=split, instance_ids=instance_ids)
+index = {row["instance_id"]: row for row in instances}
+
+with open(dst, "w") as f_out:
+    for iid in instance_ids:
+        inst = index.get(iid)
+        if not inst:
+            print(f"WARNING: {iid} not found in dataset '{dataset_name}', skipping", file=sys.stderr)
+            continue
+        patch = inst.get("patch") or inst.get("model_patch") or ""
         if not patch:
-            print(f"WARNING: {d.get('instance_id')} has no patch/model_patch field", file=sys.stderr)
+            print(f"WARNING: {iid} has no patch field in dataset", file=sys.stderr)
         f_out.write(json.dumps({
-            "instance_id": d["instance_id"],
+            "instance_id": iid,
             "model_name_or_path": "gold",
             "model_patch": patch,
         }) + "\n")
@@ -151,7 +183,8 @@ print(f"wrote {dst}", file=sys.stderr)
 PY
     _run_evaluation \
         --predictions_path "$GOLD_PREDS" \
-        --dataset_name "$DATASET" \
+        --dataset_name "$DATASET_NAME" \
+        --split "$SPLIT" \
         --run_id "$GOLD_TAG" \
         --max_workers "$MAX_WORKERS" \
         --cache_level env \
@@ -169,7 +202,8 @@ fi
 echo "[ub-pipeline] step 2/2: running PATCH with --ub_testing --ub_baseline_run_id=${GOLD_RUN_ID}  (run_id=${PATCH_TAG})"
 _run_evaluation \
     --predictions_path "$PREDICTIONS" \
-    --dataset_name "$DATASET" \
+    --dataset_name "$DATASET_NAME" \
+    --split "$SPLIT" \
     --run_id "$PATCH_TAG" \
     --max_workers "$MAX_WORKERS" \
     --cache_level env \

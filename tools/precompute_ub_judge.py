@@ -9,10 +9,15 @@ differential signal stays meaningful.
 usage:
 
     python -m tools.precompute_ub_judge \\
-        --dataset selected_65.jsonl \\
+        --dataset_name user2f86/rustbench \\
         --predictions model_under_test_preds.jsonl \\
         --out_dir logs/ub_judge/2026-05-19 \\
         --model gpt-4o-mini-2024-07-18
+
+--dataset_name accepts anything that load_swebench_dataset accepts: a
+HuggingFace repo name (e.g. "user2f86/rustbench"), a local .jsonl/.json
+file with full SWE-bench instance fields, or a local .parquet file.
+Only the instance IDs present in --predictions are fetched/filtered.
 
 The orchestrator (tools/run_ub_pipeline.sh) calls this before invoking
 the harness; you can also invoke it standalone to inspect / re-use the
@@ -35,6 +40,7 @@ from swebench.harness.test_spec.llm_judge import (
     judge_patches,
     write_sidecar,
 )
+from swebench.harness.utils import load_swebench_dataset
 
 logger = logging.getLogger("precompute_ub_judge")
 
@@ -49,13 +55,22 @@ def _load_jsonl(path: str) -> list[dict]:
     return out
 
 
-def _index_by_instance(rows: list[dict]) -> dict[str, dict]:
-    return {row["instance_id"]: row for row in rows if "instance_id" in row}
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", required=True, help="SWE-bench-format JSONL dataset.")
+    parser.add_argument(
+        "--dataset_name",
+        required=True,
+        help=(
+            "HuggingFace dataset repo (e.g. 'user2f86/rustbench') or a local "
+            ".jsonl/.json/.parquet file with full SWE-bench instance fields. "
+            "Only the instance IDs present in --predictions are fetched."
+        ),
+    )
+    parser.add_argument(
+        "--split",
+        default="train",
+        help="HuggingFace dataset split to load (default: 'train').",
+    )
     parser.add_argument(
         "--predictions",
         required=True,
@@ -100,11 +115,30 @@ def main() -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    dataset = _index_by_instance(_load_jsonl(args.dataset))
     predictions = _load_jsonl(args.predictions)
 
-    targets: list[tuple[dict, dict]] = []
+    # Collect the instance IDs we actually need before hitting HF.
     requested = set(args.instance_ids) if args.instance_ids else None
+    needed_ids = [
+        pred["instance_id"]
+        for pred in predictions
+        if pred.get("instance_id") and (requested is None or pred["instance_id"] in requested)
+    ]
+    if not needed_ids:
+        logger.error("No matching instance IDs found in predictions; nothing to do.")
+        return 1
+
+    logger.info(
+        "Fetching %d instance(s) from dataset '%s'...",
+        len(needed_ids),
+        args.dataset_name,
+    )
+    dataset = {
+        row["instance_id"]: row
+        for row in load_swebench_dataset(args.dataset_name, split=args.split, instance_ids=needed_ids)
+    }
+
+    targets: list[tuple[dict, dict]] = []
     for pred in predictions:
         iid = pred.get("instance_id")
         if not iid:
@@ -113,7 +147,7 @@ def main() -> int:
             continue
         inst = dataset.get(iid)
         if not inst:
-            logger.warning("prediction %s has no matching dataset row, skipping", iid)
+            logger.warning("prediction %s not found in dataset '%s', skipping", iid, args.dataset_name)
             continue
         if args.skip_existing and (out_dir / f"{iid}.json").exists():
             logger.info("[skip] %s — sidecar already exists", iid)

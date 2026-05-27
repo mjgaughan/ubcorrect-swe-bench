@@ -1,7 +1,10 @@
 import docker
 import json
+import logging
 from pathlib import Path
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 from swebench.harness.constants import (
     KEY_INSTANCE_ID,
@@ -90,17 +93,26 @@ def make_run_report(
     if client:
         # get remaining images and containers
         images = list_images(client)
-        test_specs = list(
-            map(
-                lambda x: make_test_spec(
-                    x,
+        # Only call make_test_spec on instances that were actually submitted —
+        # full_dataset may contain repos not registered in MAP_REPO_TO_EXT
+        # (e.g. other repos in the same HF dataset) which would crash here.
+        submitted_instances = [
+            x for x in full_dataset if x[KEY_INSTANCE_ID] in predictions
+        ]
+        test_specs = []
+        for inst in submitted_instances:
+            try:
+                test_specs.append(make_test_spec(
+                    inst,
                     namespace=namespace,
                     instance_image_tag=instance_image_tag,
                     env_image_tag=env_image_tag,
-                ),
-                full_dataset,
-            )
-        )
+                ))
+            except KeyError as e:
+                logger.warning(
+                    "Skipping image cleanup for %s: unknown repo key %s",
+                    inst[KEY_INSTANCE_ID], e,
+                )
         for spec in test_specs:
             image_name = spec.instance_image_key
             if image_name in images:
