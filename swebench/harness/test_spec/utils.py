@@ -546,24 +546,36 @@ def make_miri_eval_block(
 ) -> list[str]:
     """Bash block: pick the MIRI invocation + flags, run miri.
 
-    Two judge paths:
+    The cargo invocation (which package, which test-name filter,
+    `--workspace` vs `--package`, etc.) always comes from
+    `test_commands` — i.e. the spec in `constants/rust.py` — rewritten
+    so cargo test → cargo +$__NIGHTLY_TC miri test. This keeps miri
+    targeting the same scope as the regular test step, which is the
+    only thing the dataset-curated F2P/P2P names refer to.
+
+    Two judge paths govern only the MIRI flag selection (the
+    `MIRIFLAGS=...` env var), never the cargo invocation:
+
       - When `llm_judge_json` is None (default), uses the naive
-        substring-scan judge embedded in setup_repo. The block reads
-        .swebench_docs_unsafe.txt / .swebench_docs_panic.txt to assemble
-        MIRIFLAGS from the slide-4 / slide-5 flag sets.
-      - When `llm_judge_json` is a JudgeResult JSON string, the LLM has
-        already chosen a MIRI command + flags per-instance. We inline
-        them here directly (no bash JSON parsing needed) so the resulting
-        eval-script is byte-identical between gold and prediction
-        containers — which is what makes the differential meaningful.
+        substring-scan judge: setup_repo greps the repo for "unsafe"
+        and "panic" markers in *.md files and writes
+        `.swebench_docs_{unsafe,panic}.txt`; the block reads those at
+        eval time and unions the corresponding slide-4 / slide-5 flag
+        sets into MIRIFLAGS.
+
+      - When `llm_judge_json` is a JudgeResult JSON string, the LLM
+        has already picked the flags. We inline them at codegen time
+        (no bash JSON parsing) so the resulting eval-script is
+        byte-identical between gold and prediction containers — that
+        byte-identity is what makes the differential meaningful.
 
     Both paths emit START/END_MIRI_OUTPUT markers so the grader can
     locate this block in test_output.txt independent of the regular
-    libtest log. `--no-fail-fast` is forced into the libtest harness so
-    a single failing test doesn't short-circuit the rest.
+    libtest log. `--no-fail-fast` is forced into the libtest harness
+    so a single failing test doesn't short-circuit the rest.
     """
     if llm_judge_json is not None:
-        return _make_miri_eval_block_llm(llm_judge_json)
+        return _make_miri_eval_block_llm(test_commands, llm_judge_json)
     return _make_miri_eval_block_naive(test_commands)
 
 
@@ -605,38 +617,47 @@ def _make_miri_eval_block_naive(test_commands: list[str]) -> list[str]:
     ]
 
 
-def _make_miri_eval_block_llm(llm_judge_json: str) -> list[str]:
-    """LLM-judge path: per-instance JudgeResult is already pinned. Inline
-    the MIRI command + flags directly so the generated script is
-    byte-identical between gold and prediction containers (same
-    invocation -> meaningful differential signal).
+def _make_miri_eval_block_llm(
+    test_commands: list[str], llm_judge_json: str,
+) -> list[str]:
+    """LLM-judge path: per-instance JudgeResult contributes only MIRI
+    flags. The cargo invocation comes from the spec's test_cmd
+    (`test_commands[-1]`), rewritten the same way the naive path does
+    it (`cargo test ...` -> `cargo +$__NIGHTLY_TC miri test ...`).
 
-    We inline at codegen time rather than parsing JSON in bash because
-    (a) the harness has the JSON in hand here, (b) bash JSON parsing is
-    fragile, (c) it lets test_ub_eval_script.py assert on the exact
-    generated shape.
+    Why we ignore the LLM-emitted `miri_command`: empirically the LLM
+    invents a different target/filter than the spec actually says. For
+    example on rustbench-12901 the spec test_cmd is
+    `cargo test --no-fail-fast shell::env`, but the LLM proposed
+    `cargo +nightly miri test -p nu-command --no-fail-fast` — wrong
+    package, lost the `shell::env` filter, so miri ends up running an
+    unrelated set of tests (or nothing). The right scope was always
+    in the spec; the LLM only adds value via flag selection.
+
+    We do still surface the LLM's emitted command in the eval log
+    (via .swebench_llm_judge.json contents) for transparency.
+
+    Inlining at codegen time (rather than parsing JSON in bash) gives
+    us byte-identical eval-scripts between gold and prediction
+    containers — that byte-identity is what makes the differential
+    meaningful.
     """
     import shlex
     from swebench.harness.test_spec.llm_judge import JudgeResult
 
     result = JudgeResult(**json.loads(llm_judge_json))
-    # Rewrite the LLM's command so it uses the dated nightly toolchain
-    # we resolved upstream. The LLM was asked to emit `cargo +nightly`;
-    # patch that to `cargo +$__NIGHTLY_TC` so we get the dated channel.
-    miri_invocation = result.miri_command.replace(
-        "cargo +nightly", "cargo +$__NIGHTLY_TC", 1
-    )
-    if "cargo +$__NIGHTLY_TC" not in miri_invocation:
-        # Fall through: command didn't start with cargo +nightly; assume
-        # it was bare `cargo test` and rewrite that.
-        miri_invocation = _rewrite_cargo_test_to_miri(miri_invocation)
+
+    # Use the spec's test_cmd, NOT result.miri_command. Same rewrite
+    # the naive path uses.
+    base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
+    miri_invocation = _rewrite_cargo_test_to_miri(base)
 
     # Quote the LLM-chosen flag string into a single bash word.
     flags_literal = shlex.quote(result.miri_flags)
 
-    # The .swebench_llm_judge.json file is already in the testbed (placed
-    # there by setup_repo). Surface its contents so the eval log records
-    # which command/flags the LLM picked, for downstream debugging.
+    # The .swebench_llm_judge.json file is already in the testbed
+    # (placed there by setup_repo). Surface its contents so the eval
+    # log records what the LLM picked, for downstream debugging.
     judge_script = "\n".join(
         _NIGHTLY_TOOLCHAIN_SETUP + [
             'echo LLM_JUDGE_ACTIVE=true',

@@ -231,18 +231,32 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
         defaults.update(overrides)
         return JudgeResult(**defaults).to_json()
 
-    def test_llm_path_inlines_command(self):
-        """When llm_judge_json is provided, the MIRI command from the
-        sidecar is inlined as-is (with the nightly toolchain rewritten
-        to the dated $__NIGHTLY_TC variable)."""
+    def test_llm_path_uses_spec_test_cmd_not_llm_command(self):
+        """The MIRI cargo invocation comes from the spec's test_cmd
+        (the value passed in as test_commands), NOT from the LLM's
+        emitted miri_command. The LLM only contributes flags."""
         cmd = make_miri_eval_block(
-            ["cargo test"],  # ignored in llm path
-            llm_judge_json=self._judge_json(),
+            # Simulates what get_test_cmds returns for rustbench-12901:
+            # the spec's test_cmd is the only source of truth for which
+            # tests miri should run.
+            ["cargo test --no-fail-fast shell::env"],
+            llm_judge_json=self._judge_json(
+                # LLM hallucinates a different scope — this MUST NOT
+                # be the command that ends up running.
+                miri_command="cargo +nightly miri test -p nu-command --no-fail-fast"
+            ),
         )
         joined = "\n".join(cmd)
-        self.assertIn("cargo +$__NIGHTLY_TC miri test -p axum --lib", joined)
-        # original `cargo +nightly` must not survive verbatim
-        self.assertNotIn("cargo +nightly miri test", joined)
+        # Spec-derived invocation must be present
+        self.assertIn("cargo +$__NIGHTLY_TC miri test --no-fail-fast", joined)
+        self.assertIn("shell::env", joined)
+        # LLM-emitted scope must NOT leak into the eval-script bash
+        # (it may appear inside the cat'd sidecar JSON, which is fine —
+        # we check the actual cargo invocation lines instead).
+        for line in joined.splitlines():
+            if "miri test" in line and "timeout" in line:
+                # The cargo line. Must come from the spec, not the LLM.
+                self.assertNotIn(" -p nu-command", line, f"LLM scope leaked: {line!r}")
 
     def test_llm_path_inlines_flags(self):
         cmd = make_miri_eval_block(
@@ -271,12 +285,8 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
         """The build-check / run-with-timeout skeleton is shared with the
         naive path: --no-run must precede `--`, --no-fail-fast too."""
         cmd = make_miri_eval_block(
-            ["cargo test"],
-            llm_judge_json=self._judge_json(
-                miri_command=(
-                    "cargo +nightly miri test --package axum --lib -- routing"
-                )
-            ),
+            ["cargo test --package axum --lib -- routing"],
+            llm_judge_json=self._judge_json(),
         )
         flat = _flatten(cmd)
         no_run_lines = [
@@ -297,17 +307,18 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
                 self.assertLess(line.index("--no-run"), idx_dd)
             self.assertLess(line.index("--no-fail-fast"), idx_dd)
 
-    def test_llm_path_handles_bare_cargo_test_command(self):
-        """If the LLM emitted just `cargo test ...` (no `+nightly`),
-        the rewriter still injects the dated nightly toolchain."""
+    def test_llm_path_rewrites_spec_cmd_to_dated_nightly(self):
+        """Spec's bare `cargo test` is rewritten to `cargo +$__NIGHTLY_TC
+        miri test`, exactly like the naive path."""
         cmd = make_miri_eval_block(
-            ["cargo test"],
-            llm_judge_json=self._judge_json(
-                miri_command="cargo test --workspace --all-targets"
-            ),
+            ["cargo test --workspace --all-targets --no-fail-fast"],
+            llm_judge_json=self._judge_json(),
         )
         joined = "\n".join(cmd)
-        self.assertIn("cargo +$__NIGHTLY_TC miri test --workspace", joined)
+        self.assertIn(
+            "cargo +$__NIGHTLY_TC miri test --workspace --all-targets",
+            joined,
+        )
 
     def test_llm_path_escapes_flags_safely(self):
         """The LLM may emit flag strings containing single quotes or
