@@ -42719,7 +42719,7 @@ This is the setup script for the instance image.</p>
 <span class="sd">    Create a list of bash commands to set up the repository for testing.</span>
 <span class="sd">    This is the setup script for the instance image.</span>
 <span class="sd">    """</span>
-    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="p">[</span><span class="n">repo</span><span class="p">]</span>
+    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">repo</span><span class="p">,</span> <span class="s2">"rs"</span><span class="p">)</span>
     <span class="n">func</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"py"</span><span class="p">:</span> <span class="n">make_repo_script_list_py</span><span class="p">,</span>
     <span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">ext</span><span class="p">,</span> <span class="n">make_repo_script_list_common</span><span class="p">)</span>
@@ -42766,7 +42766,7 @@ This is the setup script for the environment image.</p>
 <span class="sd">    Creates the list of commands to set up the environment for testing.</span>
 <span class="sd">    This is the setup script for the environment image.</span>
 <span class="sd">    """</span>
-    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="p">[</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">]]</span>
+    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">],</span> <span class="s2">"rs"</span><span class="p">)</span>
     <span class="n">func</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"py"</span><span class="p">:</span> <span class="n">make_env_script_list_py</span><span class="p">,</span>
     <span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">ext</span><span class="p">,</span> <span class="n">make_env_script_list_common</span><span class="p">)</span>
@@ -42824,7 +42824,7 @@ This is the setup script for the environment image.</p>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Applies the test patch and runs the tests.</span>
 <span class="sd">    """</span>
-    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="p">[</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">]]</span>
+    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">],</span> <span class="s2">"rs"</span><span class="p">)</span>
     <span class="n">common_func</span> <span class="o">=</span> <span class="n">make_eval_script_list_common</span>
     <span class="n">func</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"js"</span><span class="p">:</span> <span class="n">make_eval_script_list_js</span><span class="p">,</span>
