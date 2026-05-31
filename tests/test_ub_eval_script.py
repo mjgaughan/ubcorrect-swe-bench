@@ -155,16 +155,37 @@ class TestUbEvalScript(unittest.TestCase):
         self.assertIn("-Zmiri-tree-borrows", joined)        # safety set
 
     def test_dropped_flags_absent(self):
-        """Slide 4/5 listed three flags that don't do what they claim.
-        They MUST NOT appear in the script."""
+        """Slide 4/5 listed two flags that don't do what they claim.
+        They MUST NOT appear in the script. (A third — the value-less
+        `disable-isolation=false` — is no longer relevant since we use
+        `disable-isolation` itself as a baseline flag.)"""
         cmd = make_miri_eval_block(["cargo test"])
         joined = "\n".join(cmd)
-        # value-less flag — not a real assignment
-        self.assertNotIn("-Zmiri-disable-isolation=false", joined)
         # not a real flag at all
         self.assertNotIn("-Zmiri-detect-named-uninitialized-locals", joined)
         # this *hides* races (serializes threads), opposite of intent
         self.assertNotIn("-Zmiri-preemption-rate=0", joined)
+        # this is the value-less variant — never legal
+        self.assertNotIn("-Zmiri-disable-isolation=false", joined)
+
+    def test_baseline_disable_isolation_always_present_naive(self):
+        """Regression: without -Zmiri-disable-isolation, miri aborts on
+        the first syscall (mkdir, env_var, etc.) and we get 0 parsed
+        tests. The baseline MUST emit it on every naive run, regardless
+        of the judge verdict."""
+        cmd = make_miri_eval_block(["cargo test"])
+        joined = "\n".join(cmd)
+        self.assertIn("-Zmiri-disable-isolation", joined)
+        # Specifically: it should be in the __MIRI_FLAGS init line so
+        # it applies even when neither the unsafe nor panic branch fires.
+        baseline_init = [
+            l for l in joined.split("\n")
+            if l.startswith('__MIRI_FLAGS=') and "disable-isolation" in l
+        ]
+        self.assertTrue(
+            baseline_init,
+            f"expected __MIRI_FLAGS init line to include disable-isolation, joined:\n{joined}",
+        )
 
     # --- timeout + build-check short-circuit ----------------------------
 
@@ -334,6 +355,45 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
         # The flags must reach a single MIRIFLAGS assignment intact;
         # don't have them split across multiple env entries.
         self.assertIn("-Zmiri-seed=0 -Zmiri-strict-provenance", joined)
+
+    def test_llm_path_prepends_disable_isolation(self):
+        """The baseline `-Zmiri-disable-isolation` must apply on the
+        LLM path even if the LLM didn't pick it. Without it miri
+        aborts on the first FS/env syscall and we get 0 parsed tests."""
+        cmd = make_miri_eval_block(
+            ["cargo test test_env --no-fail-fast"],
+            llm_judge_json=self._judge_json(
+                # LLM picked safety flags only — NO disable-isolation
+                miri_flags="-Zmiri-strict-provenance -Zmiri-tree-borrows"
+            ),
+        )
+        joined = "\n".join(cmd)
+        self.assertIn("-Zmiri-disable-isolation", joined)
+        # Both LLM-picked flags must survive too
+        self.assertIn("-Zmiri-strict-provenance", joined)
+        self.assertIn("-Zmiri-tree-borrows", joined)
+
+    def test_llm_path_dedupes_baseline_when_llm_repeats_it(self):
+        """If the LLM also picks -Zmiri-disable-isolation, the final
+        flag string must NOT contain it twice — duplicate `-Z` flags
+        confuse rustc/miri arg parsing."""
+        cmd = make_miri_eval_block(
+            ["cargo test"],
+            llm_judge_json=self._judge_json(
+                miri_flags="-Zmiri-disable-isolation -Zmiri-strict-provenance"
+            ),
+        )
+        joined = "\n".join(cmd)
+        # Count occurrences in the MIRI_FLAGS_RESOLVED= line specifically
+        resolved_lines = [
+            l for l in joined.split("\n") if "MIRI_FLAGS_RESOLVED=" in l
+        ]
+        self.assertTrue(resolved_lines, "expected MIRI_FLAGS_RESOLVED line")
+        for line in resolved_lines:
+            self.assertEqual(
+                line.count("-Zmiri-disable-isolation"), 1,
+                f"baseline flag duplicated in: {line!r}",
+            )
 
 
 # ----------------------------------------------------------------------

@@ -376,10 +376,6 @@ def make_eval_script_list_common(
 # Miri flag sets (see design.pptx slides 4 & 5).
 #
 # Slide 4 listed flags we don't use:
-#   * `-Zmiri-disable-isolation=false` — `disable-isolation` is value-less
-#     and *off* by default; leaving the default IS the way to detect OS-
-#     interaction issues, so we omit it.
-# Slide 5 listed flags we don't use:
 #   * `-Zmiri-detect-named-uninitialized-locals` — not a real Miri flag
 #     (Miri detects uninitialized reads by default; no opt-in needed).
 #   * `-Zmiri-preemption-rate=0` — sets the preemption probability to
@@ -388,6 +384,26 @@ def make_eval_script_list_common(
 # Compiler-sanitizer (ASan) and the static lint sets (cargo-geiger,
 # clippy lints, Rudra) live in a separate static-checks lane outside
 # this in-container Miri runner.
+#
+# _MIRI_FLAGS_BASELINE applies on EVERY run regardless of what the
+# judge picks. The single critical flag here is
+# `-Zmiri-disable-isolation`. By default Miri aborts the test binary
+# on the first syscall it doesn't shim (mkdir, env_var_os outside a
+# tiny stub set, opening real files, etc.) — and the abort happens
+# before the second test runs, so libtest's "running N tests" line
+# prints but only 0-1 actually execute. That manifests as
+# `miri_invocation_succeeded: True` + `miri_tests_status: {}` in the
+# report (saw it on uutils__coreutils-6377: 62 declared tests,
+# 0 parsed results, killed by the first test_change_directory's
+# tempfile::TempDir::new() -> mkdir).
+# Disabling isolation lets the syscalls pass through to the host.
+# That's safe because (a) the eval container is throwaway, and
+# (b) the differential framing handles real-world test failures
+# naturally — if a test fails on both gold and patch the same way it
+# lands in `both_failed`, not `regressed`.
+_MIRI_FLAGS_BASELINE = [
+    "-Zmiri-disable-isolation",
+]
 _MIRI_FLAGS_SAFETY = [
     "-Zmiri-strict-provenance",
     "-Zmiri-symbolic-alignment-check",
@@ -584,6 +600,7 @@ def _make_miri_eval_block_naive(test_commands: list[str]) -> list[str]:
     base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
     miri_invocation = _rewrite_cargo_test_to_miri(base)
 
+    baseline_flags = " ".join(_MIRI_FLAGS_BASELINE)
     safety_flags = " ".join(_MIRI_FLAGS_SAFETY)
     panic_flags = " ".join(_MIRI_FLAGS_PANIC)
 
@@ -592,15 +609,14 @@ def _make_miri_eval_block_naive(test_commands: list[str]) -> list[str]:
             # Surface the dummy judge's verdicts to the test_output stream.
             f"echo {DOC_JUDGE_UNSAFE_KEY}=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)",
             f"echo {DOC_JUDGE_PANIC_KEY}=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)",
-            # Assemble MIRIFLAGS from the judge files.
+            # Assemble MIRIFLAGS: baseline (always) + safety (if unsafe)
+            # + panic (if panic). Baseline carries -Zmiri-disable-isolation
+            # so libtest doesn't die on the first syscall.
             '__UNSAFE=$(cat .swebench_docs_unsafe.txt 2>/dev/null || echo false)',
             '__PANIC=$(cat .swebench_docs_panic.txt 2>/dev/null || echo false)',
-            '__MIRI_FLAGS=""',
+            f'__MIRI_FLAGS="{baseline_flags}"',
             f'if [ "$__UNSAFE" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {safety_flags}"; fi',
             f'if [ "$__PANIC" = "true" ]; then __MIRI_FLAGS="$__MIRI_FLAGS {panic_flags}"; fi',
-            # If the judge didn't fire, run with default Miri (still
-            # catches a lot). Without this guard ub_testing would be a
-            # no-op on repos with no policy docs.
             'echo MIRI_FLAGS_RESOLVED="$__MIRI_FLAGS"',
             *_build_miri_runner_block(miri_invocation, '"$__MIRI_FLAGS"'),
         ]
@@ -652,8 +668,21 @@ def _make_miri_eval_block_llm(
     base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
     miri_invocation = _rewrite_cargo_test_to_miri(base)
 
-    # Quote the LLM-chosen flag string into a single bash word.
-    flags_literal = shlex.quote(result.miri_flags)
+    # Prepend the always-on baseline flags (currently
+    # -Zmiri-disable-isolation) so miri doesn't abort on the first
+    # syscall. We dedupe to keep the resolved string clean if the LLM
+    # also picked a baseline flag.
+    llm_flag_tokens = result.miri_flags.split()
+    combined_tokens: list[str] = []
+    seen: set[str] = set()
+    for tok in _MIRI_FLAGS_BASELINE + llm_flag_tokens:
+        head = tok.split("=", 1)[0]
+        if head in seen:
+            continue
+        seen.add(head)
+        combined_tokens.append(tok)
+    combined_flags = " ".join(combined_tokens)
+    flags_literal = shlex.quote(combined_flags)
 
     # The .swebench_llm_judge.json file is already in the testbed
     # (placed there by setup_repo). Surface its contents so the eval
