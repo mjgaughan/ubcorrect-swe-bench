@@ -90,6 +90,9 @@ def make_run_report(
     if client:
         # get remaining images and containers
         images = list_images(client)
+        evaluated_instances = [
+            x for x in full_dataset if x[KEY_INSTANCE_ID] in predictions
+        ]
         test_specs = list(
             map(
                 lambda x: make_test_spec(
@@ -98,7 +101,7 @@ def make_run_report(
                     instance_image_tag=instance_image_tag,
                     env_image_tag=env_image_tag,
                 ),
-                full_dataset,
+                evaluated_instances,
             )
         )
         for spec in test_specs:
