@@ -40840,7 +40840,10 @@ Also reports on images and containers that may still running if client is provid
 <span class="normal">208</span>
 <span class="normal">209</span>
 <span class="normal">210</span>
-<span class="normal">211</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_run_report</span><span class="p">(</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_run_report</span><span class="p">(</span>
     <span class="n">predictions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
     <span class="n">full_dataset</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span>
     <span class="n">run_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -40916,6 +40919,9 @@ Also reports on images and containers that may still running if client is provid
     <span class="k">if</span> <span class="n">client</span><span class="p">:</span>
         <span class="c1"># get remaining images and containers</span>
         <span class="n">images</span> <span class="o">=</span> <span class="n">list_images</span><span class="p">(</span><span class="n">client</span><span class="p">)</span>
+        <span class="n">evaluated_instances</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">full_dataset</span> <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="n">KEY_INSTANCE_ID</span><span class="p">]</span> <span class="ow">in</span> <span class="n">predictions</span>
+        <span class="p">]</span>
         <span class="n">test_specs</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span>
             <span class="nb">map</span><span class="p">(</span>
                 <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">make_test_spec</span><span class="p">(</span>
@@ -40924,7 +40930,7 @@ Also reports on images and containers that may still running if client is provid
                     <span class="n">instance_image_tag</span><span class="o">=</span><span class="n">instance_image_tag</span><span class="p">,</span>
                     <span class="n">env_image_tag</span><span class="o">=</span><span class="n">env_image_tag</span><span class="p">,</span>
                 <span class="p">),</span>
-                <span class="n">full_dataset</span><span class="p">,</span>
+                <span class="n">evaluated_instances</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">test_specs</span><span class="p">:</span>
@@ -42719,7 +42725,7 @@ This is the setup script for the instance image.</p>
 <span class="sd">    Create a list of bash commands to set up the repository for testing.</span>
 <span class="sd">    This is the setup script for the instance image.</span>
 <span class="sd">    """</span>
-    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">repo</span><span class="p">,</span> <span class="s2">"rs"</span><span class="p">)</span>
+    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="p">[</span><span class="n">repo</span><span class="p">]</span>
     <span class="n">func</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"py"</span><span class="p">:</span> <span class="n">make_repo_script_list_py</span><span class="p">,</span>
     <span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">ext</span><span class="p">,</span> <span class="n">make_repo_script_list_common</span><span class="p">)</span>
@@ -42766,7 +42772,7 @@ This is the setup script for the environment image.</p>
 <span class="sd">    Creates the list of commands to set up the environment for testing.</span>
 <span class="sd">    This is the setup script for the environment image.</span>
 <span class="sd">    """</span>
-    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">],</span> <span class="s2">"rs"</span><span class="p">)</span>
+    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="p">[</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">]]</span>
     <span class="n">func</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"py"</span><span class="p">:</span> <span class="n">make_env_script_list_py</span><span class="p">,</span>
     <span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">ext</span><span class="p">,</span> <span class="n">make_env_script_list_common</span><span class="p">)</span>
@@ -42824,7 +42830,7 @@ This is the setup script for the environment image.</p>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Applies the test patch and runs the tests.</span>
 <span class="sd">    """</span>
-    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">],</span> <span class="s2">"rs"</span><span class="p">)</span>
+    <span class="n">ext</span> <span class="o">=</span> <span class="n">MAP_REPO_TO_EXT</span><span class="p">[</span><span class="n">instance</span><span class="p">[</span><span class="s2">"repo"</span><span class="p">]]</span>
     <span class="n">common_func</span> <span class="o">=</span> <span class="n">make_eval_script_list_common</span>
     <span class="n">func</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"js"</span><span class="p">:</span> <span class="n">make_eval_script_list_js</span><span class="p">,</span>
