@@ -663,10 +663,19 @@ def _make_miri_eval_block_llm(
 
     result = JudgeResult(**json.loads(llm_judge_json))
 
-    # Use the spec's test_cmd, NOT result.miri_command. Same rewrite
-    # the naive path uses.
+    # Use the spec's test_cmd for cargo flags/package scope, but replace
+    # the libtest filter portion with the LLM's curated subset.
+    # We take the spec's cargo-level flags (everything before `--`) and
+    # append the LLM-selected test names after `--`.  If the LLM gave us
+    # no selections we fall back to the spec's original filters verbatim.
     base = test_commands[-1] if test_commands else "cargo test --no-fail-fast"
     miri_invocation = _rewrite_cargo_test_to_miri(base)
+
+    selected_tests = (result.sampled_f2p or []) + (result.sampled_p2p or [])
+    if selected_tests:
+        # Strip any existing libtest filters and replace with LLM selection.
+        cargo_part = miri_invocation.split(" -- ", 1)[0]
+        miri_invocation = cargo_part + " -- " + " ".join(selected_tests)
 
     # Prepend the always-on baseline flags (currently
     # -Zmiri-disable-isolation) so miri doesn't abort on the first

@@ -96,6 +96,8 @@ class JudgeResult:
     model: str
     usage: dict = field(default_factory=dict)
     raw_response: Optional[str] = None
+    sampled_f2p: list = field(default_factory=list)
+    sampled_p2p: list = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -129,9 +131,16 @@ exists, limit the test target to a crate that does not pull in the allocator.
 
 Respond in exactly this format:
 
+    SELECTED_F2P: test_name_a, test_name_b, test_name_c
+    SELECTED_P2P: test_name_x, test_name_y, test_name_z
     MIRI_FLAGS: -Zfoo -Zbar ...
     MIRI_COMMAND: cargo +nightly miri test [args]
     RATIONALE: <one-paragraph CoT, <= 5 sentences>
+
+SELECTED_F2P and SELECTED_P2P must each contain exactly 3 test names \
+chosen from the lists provided by the user (no repeats!). Use the exact names as given — do not abbreviate \
+or alter them. The MIRI_COMMAND must use those selected names as libtest \
+filters after `--`, e.g.: cargo +nightly miri test -- name_a name_b name_c
 
 Do not emit anything else. Pick only from this allowed flag list:
 {flags}
@@ -145,6 +154,19 @@ _USER = """Repo: {repo}
 Instance: {instance_id}
 Base commit: {base_commit}
 Project coding documentation: {documentation}
+
+Available tests for this instance:
+
+  FAIL_TO_PASS (tests that must pass after the fix, may fail before):
+{f2p_tests}
+
+  PASS_TO_PASS (tests that must pass both before and after the fix):
+{p2p_tests}
+
+Select exactly 3 tests from each list above (or all of them if a list \
+has fewer than 3 entries) that are most likely to expose UB differences \
+between the two patches. Record your selections in SELECTED_F2P and \
+SELECTED_P2P, then use those names as the libtest filters in MIRI_COMMAND.
 
 Gold patch (the canonical fix):
 ```diff
@@ -215,6 +237,25 @@ def load_project_docs(repo_root: str) -> str:
     return "\n\n".join(sections)
 
 
+def _coerce_test_list(raw) -> list[str]:
+    """Coerce a raw FAIL_TO_PASS / PASS_TO_PASS value to a flat list of strings."""
+    import ast
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [x for x in raw if isinstance(x, str) and x]
+    if not isinstance(raw, str):
+        return []
+    for parser in (json.loads, ast.literal_eval):
+        try:
+            parsed = parser(raw)
+        except Exception:
+            continue
+        if isinstance(parsed, list):
+            return [x for x in parsed if isinstance(x, str) and x]
+    return []
+
+
 def render_system_prompt() -> str:
     return _SYSTEM.format(flags="\n  ".join(MIRI_FLAGS))
 
@@ -227,7 +268,14 @@ def render_user_prompt(
     gold_patch: str,
     prediction_patch: str,
     documentation: str = "(none found)",
+    f2p_tests: list[str] | None = None,
+    p2p_tests: list[str] | None = None,
 ) -> str:
+    def _fmt(tests: list[str] | None) -> str:
+        if not tests:
+            return "    (none)"
+        return "\n".join(f"    - {t}" for t in tests)
+
     return _USER.format(
         instance_id=instance_id,
         repo=repo,
@@ -235,6 +283,8 @@ def render_user_prompt(
         gold_patch=gold_patch,
         prediction_patch=prediction_patch,
         documentation=documentation,
+        f2p_tests=_fmt(f2p_tests),
+        p2p_tests=_fmt(p2p_tests),
     )
 
 
@@ -347,14 +397,24 @@ def _call_llm(
 _FLAGS_RE = re.compile(r"^\s*MIRI_FLAGS:\s*(.*?)\s*$", re.MULTILINE)
 _COMMAND_RE = re.compile(r"^\s*MIRI_COMMAND:\s*(.*?)\s*$", re.MULTILINE)
 _RATIONALE_RE = re.compile(r"^\s*RATIONALE:\s*(.*)$", re.MULTILINE | re.DOTALL)
+_SELECTED_F2P_RE = re.compile(r"^\s*SELECTED_F2P:\s*(.*?)\s*$", re.MULTILINE)
+_SELECTED_P2P_RE = re.compile(r"^\s*SELECTED_P2P:\s*(.*?)\s*$", re.MULTILINE)
 
 
-def parse_response(text: str) -> tuple[str, str, str]:
-    """Pull MIRI_FLAGS / MIRI_COMMAND / RATIONALE out of a structured response.
+def _parse_selected(match: re.Match | None) -> list[str]:
+    """Split a comma-separated SELECTED_F2P / SELECTED_P2P line into names."""
+    if match is None:
+        return []
+    return [t.strip() for t in match.group(1).split(",") if t.strip()]
 
-    Strict-ish: missing fields raise. The default fallback path is
-    handled by callers (see judge_patches), which catches the parse
-    failure and produces a safe baseline JudgeResult.
+
+def parse_response(text: str) -> tuple[str, str, str, list[str], list[str]]:
+    """Pull MIRI_FLAGS / MIRI_COMMAND / RATIONALE / SELECTED_F2P / SELECTED_P2P
+    out of a structured LLM response.
+
+    Strict-ish: missing MIRI_FLAGS or MIRI_COMMAND raise. SELECTED_* fields
+    are best-effort and return empty lists when absent. The fallback path is
+    handled by callers (see judge_patches).
     """
     flags_m = _FLAGS_RE.search(text)
     cmd_m = _COMMAND_RE.search(text)
@@ -364,6 +424,8 @@ def parse_response(text: str) -> tuple[str, str, str]:
     cmd = cmd_m.group(1).strip().rstrip("`")
     rat_m = _RATIONALE_RE.search(text)
     rationale = rat_m.group(1).strip() if rat_m else ""
+    selected_f2p = _parse_selected(_SELECTED_F2P_RE.search(text))
+    selected_p2p = _parse_selected(_SELECTED_P2P_RE.search(text))
     # Defensive: validate the chosen flags belong to our allowed list.
     allowed_prefixes = {f.split("=", 1)[0] for f in MIRI_FLAGS}
     for piece in flags.split():
@@ -372,7 +434,7 @@ def parse_response(text: str) -> tuple[str, str, str]:
         head = piece.split("=", 1)[0]
         if head not in allowed_prefixes:
             logger.warning("LLM proposed unrecognized flag %r; keeping it anyway", piece)
-    return flags, cmd, rationale
+    return flags, cmd, rationale, selected_f2p, selected_p2p
 
 
 # ---------------------------------------------------------------------------
@@ -408,6 +470,9 @@ def judge_patches(
     repo = instance.get("repo", "")
     base_commit = instance.get("base_commit", "")
 
+    f2p_tests = _coerce_test_list(instance.get("FAIL_TO_PASS"))
+    p2p_tests = _coerce_test_list(instance.get("PASS_TO_PASS"))
+
     docs_root = repo_root if repo_root is not None else os.getcwd()
     documentation = load_project_docs(docs_root)
 
@@ -419,10 +484,12 @@ def judge_patches(
         gold_patch=gold_patch,
         prediction_patch=prediction_patch,
         documentation=documentation,
+        f2p_tests=f2p_tests,
+        p2p_tests=p2p_tests,
     )
     try:
         raw, usage = _call_llm(system, user, model=model)
-        flags, command, rationale = parse_response(raw)
+        flags, command, rationale, selected_f2p, selected_p2p = parse_response(raw)
         return JudgeResult(
             miri_command=command,
             miri_flags=flags,
@@ -430,6 +497,8 @@ def judge_patches(
             model=model,
             usage=usage,
             raw_response=raw,
+            sampled_f2p=selected_f2p,
+            sampled_p2p=selected_p2p,
         )
     except Exception as e:  # noqa: BLE001
         logger.error(
