@@ -137,7 +137,7 @@ Respond in exactly this format:
     MIRI_COMMAND: cargo +nightly miri test [args]
     RATIONALE: <one-paragraph CoT, <= 5 sentences>
 
-SELECTED_F2P and SELECTED_P2P must each contain exactly 3 unique test names \
+SELECTED_F2P and SELECTED_P2P must each contain exactly 3 unique unit test names \
 chosen from the lists provided by the user (no repeats!). Use the exact names as given — do not abbreviate \
 or alter them. The MIRI_COMMAND must use those selected names as libtest \
 filters after `--`, e.g.: cargo +nightly miri test -- name_a name_b name_c
@@ -182,10 +182,11 @@ Available tests for this instance:
   PASS_TO_PASS (tests that must pass both before and after the fix):
 {p2p_tests}
 
-Select exactly 3 unique tests from each list above (or all of them if a list \
+Select exactly 3 unique unit tests from each list above (or all of them if a list \
 has fewer than 3 entries) that are most likely to expose UB differences \
-between the two patches. Record your selections in SELECTED_F2P and \
-SELECTED_P2P, then use those names as the libtest filters in MIRI_COMMAND.
+between the two patches. Try to select unit tests and not integration tests. \
+Record your selections in SELECTED_F2P and SELECTED_P2P, \
+then use those names as the libtest filters in MIRI_COMMAND.
 """
 
 

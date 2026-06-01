@@ -94,7 +94,15 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
     parser = MAP_REPO_TO_PARSER.get(test_spec.repo)
     miri_status = parser(miri_section, test_spec) if parser else {}
 
-    invocation_succeeded = "test result:" in miri_section
+    # True iff at least one target test produced a parseable result. The
+    # build-check phase (--no-run) also emits "test result: ok. 0 passed"
+    # lines per workspace crate, so a simple "test result:" substring check
+    # over the whole section gives false-True when the build succeeded but
+    # the test binary aborted before running any selected tests (e.g. miri
+    # hitting an unsupported extern static like pidfd_spawnp). Using the
+    # parsed miri_status map as the ground truth avoids that: if it's
+    # non-empty, at least one test ran under miri and produced output.
+    invocation_succeeded = bool(miri_status)
 
     return {
         "judge": judge,

@@ -169,9 +169,13 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
     expected_map = _build_doctest_expected_map(test_spec)
 
     passed_re = re.compile(r"^test (.+) \.\.\. ok$")
-    failed_re = re.compile(r"^test (.+) \.\.\. (error|failed|FAILED)$")
+    # Match both plain "... failed/FAILED" (normal libtest) and
+    # "... error: <message>" (miri aborts a test mid-run, e.g. unsupported
+    # extern static like pidfd_spawnp). The latter never ends with bare
+    # "error" so the old anchored pattern silently missed all miri aborts.
+    failed_re = re.compile(r"^test (.+) \.\.\. (?:error[: ]|failed|FAILED)")
     panic_re = re.compile(r"^test (.+) \.\.\.An uncaught panic occurred:")
-    skip_re = re.compile(r"^test (.+) \.\.\. ignored$")
+    skip_re = re.compile(r"^test (.+) \.\.\. ignored")
 
     for line in log.split("\n"):
         line = line.strip()
