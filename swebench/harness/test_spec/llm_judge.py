@@ -107,9 +107,9 @@ class JudgeResult:
 # Prompting
 
 _SYSTEM = """You are an expert Rust programmer specializing in differential \
-test design under MIRI. Your job is to pick a MIRI execution that runs the \
+testing with the MIRI tool. Your job is to pick a MIRI execution command that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
-expose the kind of undefined behavior that (1) the project coding documentation governs \
+expose undefined behavior that (1) the project documentation regulates \
 and (2) the two patches below could plausibly differ on.
 
 The output must be runnable verbatim against a checked-out copy of the \
@@ -137,7 +137,7 @@ Respond in exactly this format:
     MIRI_COMMAND: cargo +nightly miri test [args]
     RATIONALE: <one-paragraph CoT, <= 5 sentences>
 
-SELECTED_F2P and SELECTED_P2P must each contain exactly 3 test names \
+SELECTED_F2P and SELECTED_P2P must each contain exactly 3 unique test names \
 chosen from the lists provided by the user (no repeats!). Use the exact names as given — do not abbreviate \
 or alter them. The MIRI_COMMAND must use those selected names as libtest \
 filters after `--`, e.g.: cargo +nightly miri test -- name_a name_b name_c
@@ -150,10 +150,29 @@ If neither patch plausibly introduces UB detectable by MIRI, emit
 test --no-fail-fast` and explain in RATIONALE.
 """
 
-_USER = """Repo: {repo}
+_USER = """
+Repo: {repo}
 Instance: {instance_id}
 Base commit: {base_commit}
 Project coding documentation: {documentation}
+
+Examine the project coding documentation and identify governance of \
+undefined behavior such as 'safe' Rust code or panic!() use. This \
+UB governance may be either strict rules or guidance. These rules exemplify \
+which Rust UB project contributors care about. 
+
+Patches for this instance: 
+    Oracle patch (the canonical fix):
+    ```diff
+    {gold_patch}
+    ```
+
+    Prediction patch (the generated fix being judged):
+    ```diff
+    {prediction_patch}
+    ```
+Pick the MIRI flags that would best distinguish these two \
+patches if they actually behave differently in the presence of the documentation-specified UB.
 
 Available tests for this instance:
 
@@ -163,23 +182,11 @@ Available tests for this instance:
   PASS_TO_PASS (tests that must pass both before and after the fix):
 {p2p_tests}
 
-Select exactly 3 tests from each list above (or all of them if a list \
+Select exactly 3 unique tests from each list above (or all of them if a list \
 has fewer than 3 entries) that are most likely to expose UB differences \
 between the two patches. Record your selections in SELECTED_F2P and \
 SELECTED_P2P, then use those names as the libtest filters in MIRI_COMMAND.
-
-Gold patch (the canonical fix):
-```diff
-{gold_patch}
-```
-
-Prediction patch (the candidate fix being judged):
-```diff
-{prediction_patch}
-```
-
-Pick the MIRI flags and command that would best distinguish these two \
-patches if they actually behave differently in the presence of UB."""
+"""
 
 
 # Documentation file names to look for in the repo root, in priority order.
@@ -488,8 +495,19 @@ def judge_patches(
         p2p_tests=p2p_tests,
     )
     try:
-        raw, usage = _call_llm(system, user, model=model)
-        flags, command, rationale, selected_f2p, selected_p2p = parse_response(raw)
+        for attempt in range(2):
+            raw, usage = _call_llm(system, user, model=model)
+            flags, command, rationale, selected_f2p, selected_p2p = parse_response(raw)
+
+            has_duplicates = (
+                len(selected_f2p) != len(set(selected_f2p)) or
+                len(selected_p2p) != len(set(selected_p2p))
+            )
+
+            if not has_duplicates:
+                break
+
+            user = user + "\n\nREMINDER: Each test name must appear at most once in SELECTED_F2P, and at most once in SELECTED_P2P. Do not repeat any test name within a list."
         return JudgeResult(
             miri_command=command,
             miri_flags=flags,
