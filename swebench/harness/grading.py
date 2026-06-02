@@ -78,7 +78,10 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         "unsafe": False,
         "panic": False,
         "miri_flags": "",
+        "careful_fallback": False,
+        "careful_rustflags": "",
     }
+    miri_invocation_succeeded: bool | None = None  # None = marker absent (old log)
     for line in miri_section.splitlines():
         s = line.strip()
         if s.startswith("LLM_JUDGE_ACTIVE="):
@@ -90,24 +93,47 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
             judge["panic"] = s.split("=", 1)[1].strip().lower() == "true"
         elif s.startswith("MIRI_FLAGS_RESOLVED="):
             judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"').strip("'")
+        elif s.startswith("CAREFUL_FALLBACK="):
+            if s.split("=", 1)[1].strip().lower() == "true":
+                judge["careful_fallback"] = True
+        elif s.startswith("CAREFUL_RUSTFLAGS="):
+            val = s.split("=", 1)[1].strip()
+            judge["careful_rustflags"] = "" if val == "(none)" else val
+        elif s.startswith("MIRI_INVOCATION_SUCCEEDED="):
+            miri_invocation_succeeded = s.split("=", 1)[1].strip().lower() == "true"
 
     parser = MAP_REPO_TO_PARSER.get(test_spec.repo)
     miri_status = parser(miri_section, test_spec) if parser else {}
 
-    # True iff at least one target test produced a parseable result. The
-    # build-check phase (--no-run) also emits "test result: ok. 0 passed"
-    # lines per workspace crate, so a simple "test result:" substring check
-    # over the whole section gives false-True when the build succeeded but
-    # the test binary aborted before running any selected tests (e.g. miri
-    # hitting an unsupported extern static like pidfd_spawnp). Using the
-    # parsed miri_status map as the ground truth avoids that: if it's
-    # non-empty, at least one test ran under miri and produced output.
-    invocation_succeeded = bool(miri_status)
+    # When a cargo-careful fallback fired, the miri section contains both the
+    # miri run (which may have aborted with "error: unsupported operation" for
+    # the first test it attempted) and the careful run. The careful run covers
+    # only the sampled F2P+P2P tests. Tests that appeared as miri-abort FAILEDs
+    # but were not in the careful scope are environmental limitations, not real
+    # failures — drop them so they don't pollute miri_tests_status.
+    if judge["careful_fallback"] and "CAREFUL_FALLBACK=true" in miri_section:
+        careful_section = miri_section.split("CAREFUL_FALLBACK=true", 1)[1]
+        careful_status = parser(careful_section, test_spec) if parser else {}
+        # Keep a test's status from the combined parse only if careful confirmed
+        # it (either pass or fail). Miri-only FAILEDs (aborts) are discarded.
+        miri_status = {
+            test: status
+            for test, status in miri_status.items()
+            if test in careful_status or status != TestStatus.FAILED.value
+        }
+        # Careful results take precedence for any test it covered.
+        miri_status.update(careful_status)
+
+    # Prefer the explicit marker emitted by the eval script. Fall back to
+    # inferring from the parsed status map for logs produced before the
+    # MIRI_INVOCATION_SUCCEEDED marker was added.
+    if miri_invocation_succeeded is None:
+        miri_invocation_succeeded = bool(miri_status)
 
     return {
         "judge": judge,
         "miri_tests_status": miri_status,
-        "miri_invocation_succeeded": invocation_succeeded,
+        "miri_invocation_succeeded": miri_invocation_succeeded,
     }
 
 

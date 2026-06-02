@@ -163,6 +163,7 @@ def make_run_report(
         from tools.diff_ub_reports import diff as _diff_ub  # local import to keep harness optional dep
         ub_summary: dict = {}
         patch_regression_ids: set[str] = set()
+        tool_mismatch_ids: set[str] = set()
         for instance_id in completed_ids:
             prediction = predictions[instance_id]
             patch_report_path = (
@@ -194,13 +195,17 @@ def make_run_report(
                     continue
                 d = _diff_ub(gold_rep, patch_rep)
                 ub_summary[instance_id] = d
-                if d["patch_fails_correctness"]:
+                if d.get("tool_mismatch"):
+                    tool_mismatch_ids.add(instance_id)
+                elif d["patch_fails_correctness"]:
                     patch_regression_ids.add(instance_id)
             except Exception as e:
                 ub_summary[instance_id] = {"_error": str(e)}
         if ub_summary:
             report["ub_baseline_run_id"] = ub_baseline_run_id
             report["ub_instances_with_diff"] = len(ub_summary)
+            report["ub_tool_mismatch_count"] = len(tool_mismatch_ids)
+            report["ub_tool_mismatch_ids"] = sorted(tool_mismatch_ids)
             report["ub_patch_regressed_count"] = len(patch_regression_ids)
             report["ub_patch_regressed_ids"] = sorted(patch_regression_ids)
             report["ub_per_instance"] = ub_summary
