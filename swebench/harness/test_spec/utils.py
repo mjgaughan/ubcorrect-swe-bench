@@ -481,7 +481,12 @@ def _insert_cargo_flag(cmd: str, flag: str) -> str:
     return cmd + " " + flag
 
 
-def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list[str]:
+def _build_miri_runner_block(
+    miri_invocation: str,
+    miri_flags_expr: str,
+    careful_flags: list[str] | None = None,
+    careful_test_names: list[str] | None = None,
+) -> list[str]:
     """The (build-check -> run -> cargo-careful fallback) skeleton shared
     by the naive-judge and llm-judge paths.
 
@@ -524,11 +529,51 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     # Build-only variant for the cheap sanity check below.
     miri_build_check = _insert_cargo_flag(miri_invocation, "--no-run")
-    # cargo-careful uses the same `test` subcommand surface as cargo,
-    # so the spec's test_cmd (rewritten from cargo test -> cargo miri
-    # test) needs the `miri ` token stripped to get back to a plain
-    # `cargo +TC careful test ...` invocation.
+    # cargo-careful uses `cargo +TC careful test ...` — strip the `miri`
+    # token from the MIRI invocation to get the careful equivalent.
+    # We always install cargo-careful under plain `nightly` (to get edition2024
+    # support in its deps), so we also run it under `nightly` — cargo-careful
+    # rebuilds the stdlib from rust-src and needs the toolchain it was built
+    # with, not the older pinned dated nightly used for miri.
     careful_invocation = miri_invocation.replace(" miri test", " careful test", 1)
+    # cargo-careful is installed under plain `nightly` (needed for edition2024
+    # in its deps), so run it under the same toolchain — not the older pinned
+    # $__NIGHTLY_TC which may lack library/Cargo.toml for the sysroot build.
+    careful_invocation = careful_invocation.replace("+$__NIGHTLY_TC", "+nightly", 1)
+    # If explicit test names were provided, scope the careful run to only those
+    # tests. Strip the cargo-level positional module filter (e.g. `shell::env`)
+    # and use only the explicit `-- <names>` libtest filter so cargo-careful
+    # compiles and runs exactly the sampled F2P + P2P tests.
+    if careful_test_names:
+        cargo_flags_part = careful_invocation.split(" -- ", 1)[0]
+        tokens = cargo_flags_part.split()
+        # Keep: subcommand prefix tokens (cargo +tc careful test = first 4),
+        # and any --flag / -f tokens. Drop bare positional module filters.
+        # For flag-value pairs like `-p nu-command`, both tokens are kept
+        # because `nu-command` immediately follows a `-`-prefixed token.
+        kept = []
+        skip_next = False
+        _FLAG_WITH_VALUE = {"-p", "--package", "--test", "--bin", "--example",
+                            "--features", "--manifest-path", "--target", "-j", "--jobs"}
+        for i, tok in enumerate(tokens):
+            if skip_next:
+                kept.append(tok)
+                skip_next = False
+            elif i < 4 or tok.startswith("-"):
+                kept.append(tok)
+                if tok in _FLAG_WITH_VALUE:
+                    skip_next = True
+            # else: bare positional (module filter) — drop it
+        careful_invocation = " ".join(kept) + " -- --exact " + " ".join(careful_test_names)
+    # cargo-careful uses RUSTFLAGS (not MIRIFLAGS) for its extra checks.
+    # The LLM selects from CAREFUL_FLAGS; if none were chosen we let
+    # cargo-careful run with its defaults only.
+    if careful_flags:
+        import shlex
+        careful_rustflags = shlex.quote(" ".join(careful_flags))
+        careful_run_cmd = f"env RUSTFLAGS={careful_rustflags} {careful_invocation}"
+    else:
+        careful_run_cmd = careful_invocation
     return [
         # `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
         # 1h; override via env). Miri can take hours on big workspaces;
@@ -581,6 +626,9 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
         # = "miri aborted early"; 2+ = "miri got somewhere meaningful".
         '__MIRI_OUTCOMES=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])" "$__MIRI_RUN_LOG" 2>/dev/null || echo 0)',
         'echo "MIRI_OUTCOME_COUNT=$__MIRI_OUTCOMES"',
+        # Emit an explicit parseable marker so the grader doesn't have to
+        # infer invocation success from miri_tests_status being non-empty.
+        'if [ "${__MIRI_OUTCOMES:-0}" -ge 2 ]; then echo "MIRI_INVOCATION_SUCCEEDED=true"; else echo "MIRI_INVOCATION_SUCCEEDED=false"; fi',
         'if [ "${__MIRI_OUTCOMES:-0}" -lt 2 ]; then',
         '  echo "[miri] only $__MIRI_OUTCOMES outcome(s) parsed; falling back to cargo-careful for the same test scope"',
         '  echo "CAREFUL_FALLBACK=true"',
@@ -591,14 +639,19 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
         # the env image (TODO).
         '  if ! command -v cargo-careful >/dev/null 2>&1; then',
         '    echo "[careful] installing cargo-careful"',
-        '    cargo install cargo-careful --quiet 2>&1 | tail -10 || true',
+        # cargo-careful itself requires edition2024 in its deps (serde_spanned etc.),
+        # which wasn't stabilized until late 2024. Use plain `nightly` (the latest
+        # installed nightly) for the install so we get a recent-enough cargo, then
+        # the binary runs fine under the older pinned toolchain at test time.
+        '    rustup toolchain install nightly --profile minimal --no-self-update 2>&1 | tail -5 || true',
+        '    cargo +nightly install cargo-careful --quiet 2>&1 | tail -10 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
-        # cargo-careful needs the nightly toolchain it\'s asked to use
-        # to have rust-src present (it rebuilds stdlib). We already
-        # installed rust-src above as part of the miri sysroot prep.
-        '  rustup component add rust-src --toolchain "$__NIGHTLY_TC" 2>&1 | tail -3 || true',
+        # cargo-careful rebuilds the stdlib from source so rust-src must be
+        # present for the nightly toolchain it runs under.
+        '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
+        f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
         f'  echo "[careful] running tests via cargo-careful (timeout=${{MIRI_TIMEOUT_SEC}}s)"',
-        f'  timeout "${{MIRI_TIMEOUT_SEC}}" {careful_invocation} 2>&1 || true',
+        f'  timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 || true',
         'fi',
         'rm -f "$__MIRI_BUILD_LOG" "$__MIRI_RUN_LOG"',
     ]
@@ -722,9 +775,13 @@ def _make_miri_eval_block_llm(
 
     selected_tests = (result.sampled_f2p or []) + (result.sampled_p2p or [])
     if selected_tests:
-        # Strip any existing libtest filters and replace with LLM selection.
+        # Strip any existing libtest filters and replace with the LLM selection.
+        # Use --exact so libtest treats each name as a full match, not a prefix.
+        # Without --exact, the cargo-level module filter (e.g. `shell::env`)
+        # causes miri to run every test in that module — including tests not in
+        # the sampled set that miri aborts on, producing spurious FAILEDs.
         cargo_part = miri_invocation.split(" -- ", 1)[0]
-        miri_invocation = cargo_part + " -- " + " ".join(selected_tests)
+        miri_invocation = cargo_part + " -- --exact " + " ".join(selected_tests)
 
     # Prepend the always-on baseline flags (currently
     # -Zmiri-disable-isolation) so miri doesn't abort on the first
@@ -753,7 +810,11 @@ def _make_miri_eval_block_llm(
             # the naive path so existing grading regexes can find them.
             f'echo MIRI_FLAGS_RESOLVED={flags_literal}',
             f'__MIRI_FLAGS={flags_literal}',
-            *_build_miri_runner_block(miri_invocation, '"$__MIRI_FLAGS"'),
+            *_build_miri_runner_block(
+                miri_invocation, '"$__MIRI_FLAGS"',
+                careful_flags=result.careful_flags or [],
+                careful_test_names=selected_tests or None,
+            ),
         ]
     )
     return [

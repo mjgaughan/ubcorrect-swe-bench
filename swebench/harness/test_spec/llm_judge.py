@@ -86,6 +86,14 @@ MIRI_FLAGS: list[str] = [
 DEFAULT_MODEL = "gpt-5.4-nano-2026-03-17"
 
 
+CAREFUL_FLAGS: list[str] = [
+    "-Cdebug-assertions=on",
+    "-Zextra-const-ub-checks",
+    "-Zstrict-init-checks",
+    "--cfg careful",
+]
+
+
 @dataclass
 class JudgeResult:
     """Structured artifact produced per (gold_patch, prediction_patch) pair."""
@@ -98,6 +106,8 @@ class JudgeResult:
     raw_response: Optional[str] = None
     sampled_f2p: list = field(default_factory=list)
     sampled_p2p: list = field(default_factory=list)
+    careful_flags: list = field(default_factory=list)
+    careful_rationale: str = ""
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -153,7 +163,6 @@ test --no-fail-fast` and explain in RATIONALE.
 _USER = """
 Repo: {repo}
 Instance: {instance_id}
-Base commit: {base_commit}
 Project coding documentation: {documentation}
 
 Examine the project coding documentation and identify governance of \
@@ -182,12 +191,108 @@ Available tests for this instance:
   PASS_TO_PASS (tests that must pass both before and after the fix):
 {p2p_tests}
 
-Select exactly 3 unique unit tests from each list above (or all of them if a list \
-has fewer than 3 entries) that are most likely to expose UB differences \
-between the two patches. Try to select unit tests and not integration tests. \
+Select up to 3 unique unit tests from each list above that are most likely to expose UB differences \
+between the two patches. If there are less than 3 tests in a list, select all tests. \
+Do not select tests that are not in the list. Try to select unit tests and not integration tests. \
 Record your selections in SELECTED_F2P and SELECTED_P2P, \
 then use those names as the libtest filters in MIRI_COMMAND.
 """
+
+
+_CAREFUL_SYSTEM = """You are an expert Rust programmer specializing in runtime UB detection \
+with cargo-careful (https://github.com/RalfJung/cargo-careful). cargo-careful is a real-execution \
+sanitiser: it rebuilds the standard library with extra checks enabled and runs tests natively \
+(unlike MIRI, it supports FFI and foreign functions). Your job is to choose which cargo-careful \
+rustc flags to enable to expose undefined behavior that (1) the project documentation regulates \
+and (2) the two patches below could plausibly differ on.
+
+cargo-careful always enables debug assertions and passes your selected flags as RUSTFLAGS to \
+the compiler during the stdlib rebuild and test compilation. You must only select from this \
+allowed flag list:
+{flags}
+
+Note: `--cfg careful` is a special flag that activates `#[cfg(careful)]` gates in the code \
+(if any). `-Cdebug-assertions=on` is always implied by cargo-careful itself but can be listed \
+explicitly. `-Zextra-const-ub-checks` enables additional const-eval UB checks at runtime. \
+`-Zstrict-init-checks` enforces stricter initialization validation.
+
+Respond in exactly this format:
+
+    CAREFUL_FLAGS: -Cfoo -Zbar ...
+    CAREFUL_RATIONALE: <one-paragraph CoT, <= 4 sentences>
+
+`CAREFUL_FLAGS` must be a space-separated list chosen only from the allowed flags above, \
+or empty if no extra flags are warranted beyond cargo-careful's defaults. \
+Do not emit anything else.
+"""
+
+_CAREFUL_USER = """
+Repo: {repo}
+Instance: {instance_id}
+Project coding documentation: {documentation}
+
+Examine the project coding documentation and identify governance of \
+undefined behavior such as 'safe' Rust code or panic!() use. This \
+UB governance may be either strict rules or guidance. These rules exemplify \
+which Rust UB project contributors care about. 
+
+Patches for this instance: 
+    Oracle patch:
+    ```diff
+    {gold_patch}
+    ```
+
+    Prediction patch:
+    ```diff
+    {prediction_patch}
+    ```
+
+Given that MIRI failed to produce usable test outcomes (likely due to FFI or unsupported \
+operations) and cargo-careful will be used as a fallback sanitiser, select the cargo-careful \
+flags that would best documentation-referenced UB differences between these two patches during real execution.
+"""
+
+_CAREFUL_FLAGS_RE = re.compile(r"^\s*CAREFUL_FLAGS:\s*(.*?)\s*$", re.MULTILINE)
+_CAREFUL_RATIONALE_RE = re.compile(r"^\s*CAREFUL_RATIONALE:\s*(.*)$", re.MULTILINE | re.DOTALL)
+
+
+def render_careful_system_prompt() -> str:
+    return _CAREFUL_SYSTEM.format(flags="\n  ".join(CAREFUL_FLAGS))
+
+
+def render_careful_user_prompt(
+    *,
+    instance_id: str,
+    repo: str,
+    gold_patch: str,
+    prediction_patch: str,
+    documentation: str = "(none found)",
+) -> str:
+    return _CAREFUL_USER.format(
+        instance_id=instance_id,
+        repo=repo,
+        gold_patch=gold_patch,
+        prediction_patch=prediction_patch,
+        documentation=documentation,
+    )
+
+
+def parse_careful_response(text: str) -> tuple[list[str], str]:
+    """Parse CAREFUL_FLAGS and CAREFUL_RATIONALE from an LLM response."""
+    flags_m = _CAREFUL_FLAGS_RE.search(text)
+    rat_m = _CAREFUL_RATIONALE_RE.search(text)
+    if not flags_m:
+        raise ValueError(f"LLM careful response missing CAREFUL_FLAGS:\n{text[:500]}")
+    raw_flags = flags_m.group(1).strip()
+    flags = [f for f in raw_flags.split() if f] if raw_flags else []
+    # Validate flags against the allowed set.
+    allowed = set(CAREFUL_FLAGS)
+    for flag in flags:
+        if flag not in allowed:
+            logger.warning("LLM proposed unrecognized careful flag %r; dropping", flag)
+    flags = [f for f in flags if f in allowed]
+    rationale = rat_m.group(1).strip() if rat_m else ""
+    return flags, rationale
 
 
 # Documentation file names to look for in the repo root, in priority order.
@@ -509,6 +614,23 @@ def judge_patches(
                 break
 
             user = user + "\n\nREMINDER: Each test name must appear at most once in SELECTED_F2P, and at most once in SELECTED_P2P. Do not repeat any test name within a list."
+
+        # Deterministic filter: only keep tests that exist in the spec's F2P/P2P
+        # lists. The LLM sometimes hallucinates test names or picks tests outside
+        # the declared sets; those can't produce meaningful UB signal.
+        f2p_set = set(f2p_tests)
+        p2p_set = set(p2p_tests)
+        selected_f2p = [t for t in selected_f2p if t in f2p_set]
+        selected_p2p = [t for t in selected_p2p if t in p2p_set]
+
+        careful_flags, careful_rationale = _judge_careful_flags(
+            instance_id=instance_id,
+            repo=repo,
+            gold_patch=gold_patch,
+            prediction_patch=prediction_patch,
+            documentation=documentation,
+            model=model,
+        )
         return JudgeResult(
             miri_command=command,
             miri_flags=flags,
@@ -518,6 +640,8 @@ def judge_patches(
             raw_response=raw,
             sampled_f2p=selected_f2p,
             sampled_p2p=selected_p2p,
+            careful_flags=careful_flags,
+            careful_rationale=careful_rationale,
         )
     except Exception as e:  # noqa: BLE001
         logger.error(
@@ -534,6 +658,37 @@ def judge_patches(
             usage={},
             raw_response=None,
         )
+
+
+def _judge_careful_flags(
+    *,
+    instance_id: str,
+    repo: str,
+    gold_patch: str,
+    prediction_patch: str,
+    documentation: str,
+    model: str,
+) -> tuple[list[str], str]:
+    """Ask the LLM to pick cargo-careful RUSTFLAGS for the careful fallback.
+
+    Returns (flags_list, rationale). On any failure returns ([], "[fallback] ...").
+    This is best-effort — the fallback runs cargo-careful without extra flags
+    if this call fails.
+    """
+    system = render_careful_system_prompt()
+    user = render_careful_user_prompt(
+        instance_id=instance_id,
+        repo=repo,
+        gold_patch=gold_patch,
+        prediction_patch=prediction_patch,
+        documentation=documentation,
+    )
+    try:
+        raw, _ = _call_llm(system, user, model=model)
+        return parse_careful_response(raw)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Careful-flags judge fell back for %s: %s", instance_id, e)
+        return [], f"[fallback] {e}"
 
 
 # ---------------------------------------------------------------------------
