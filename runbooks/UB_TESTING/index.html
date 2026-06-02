@@ -1080,10 +1080,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-dummy-judge-in-setup_reposh-inside-the-instance-image" class="md-nav__link">
+  <a href="#1-judge-in-setup_reposh-inside-the-instance-image" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Dummy judge (in setup_repo.sh inside the instance image)
+        1. Judge (in setup_repo.sh inside the instance image)
       
     </span>
   </a>
@@ -1211,16 +1211,34 @@ test</code>, and buckets per-test outcomes into:</p>
 </ul>
 <p>A prediction "fails correctness" when <code>|regressed| &gt; 0</code>.</p>
 <h2 id="quickstart">Quickstart</h2>
-<div class="highlight"><pre><span></span><code><span class="c1"># fully automatic end-to-end</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># fully automatic end-to-end (naive judge, no LLM required)</span>
 tools/run_ub_pipeline.sh<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--dataset<span class="w"> </span>selected_65.jsonl<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--predictions<span class="w"> </span>model_under_test_preds.jsonl
 </code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># LLM-judge mode (recommended): one LLM call per instance picks</span>
+<span class="c1"># the MIRI command + flags. Same command flows to both gold and</span>
+<span class="c1"># prediction containers via a sidecar artifact, so the differential</span>
+<span class="c1"># stays meaningful.</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">OPENAI_API_KEY</span><span class="o">=</span>sk-...
+tools/run_ub_pipeline.sh<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dataset_name<span class="w"> </span>user/dataset<span class="w"> </span><span class="o">(</span>HF<span class="w"> </span>dataset<span class="o">)</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--predictions<span class="w"> </span>model_under_test_preds.jsonl<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--judge<span class="w"> </span>llm<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--judge-model<span class="w"> </span>gpt-4o-mini-2024-07-18<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--judge-artifacts<span class="w"> </span>logs/ub_judge/2026-05-23
+</code></pre></div>
 <p>The wrapper:
-1. Generates a gold-only predictions file from the dataset's <code>patch</code> field.
-2. Runs the harness with <code>--ub_testing true</code> on gold (run id = <code>gold_&lt;ts&gt;</code>).
-3. Runs the harness with <code>--ub_testing true --ub_baseline_run_id=&lt;step1 run id&gt;</code> on the model predictions.
-4. Prints a one-line summary.</p>
+1. <strong>(LLM mode only)</strong> Runs <code>tools/precompute_ub_judge</code> to call the LLM
+   once per <code>(instance, prediction)</code> pair, writing
+   <code>&lt;judge-artifacts&gt;/&lt;instance_id&gt;.json</code>.
+2. Generates a gold-only predictions file from the dataset's <code>patch</code> field.
+3. Runs the harness with <code>--ub_testing true</code> on gold (run id = <code>gold_&lt;ts&gt;</code>).
+   In LLM mode, also passes <code>--ub_judge=llm --ub_judge_artifacts_dir=...</code>
+   so the gold container picks up the LLM-pinned MIRI command.
+4. Runs the harness with <code>--ub_testing true --ub_baseline_run_id=&lt;step1 run id&gt;</code>
+   on the model predictions (same <code>--ub_judge=llm ...</code> in LLM mode).
+5. Prints a one-line summary.</p>
 <p>The final <code>gold.&lt;patch_run_id&gt;.json</code> summary contains:</p>
 <div class="highlight"><pre><span></span><code>{
   ...,
@@ -1232,7 +1250,7 @@ tools/run_ub_pipeline.sh<span class="w"> </span><span class="se">\</span>
     "tokio-rs__axum-1934": {
       "regressed": [...], "preserved": [...], "progressed": [...],
       "both_failed": [...], "missing_in_gold": [], "missing_in_patch": [],
-      "judge": {"unsafe": true, "panic": false, "miri_flags": "..."},
+      "judge": {"judge_type": "naive", "unsafe": true, "panic": false, "miri_flags": "..."},
       "patch_fails_correctness": false
     },
     ...
@@ -1245,28 +1263,62 @@ parsed per-test miri status. Independent of the wrapper, you can run
 <code>tools/diff_ub_reports.py</code> against any two report.json files to do the
 bucketing standalone.</p>
 <h2 id="what-happens-under-the-hood">What happens under the hood</h2>
-<h3 id="1-dummy-judge-in-setup_reposh-inside-the-instance-image">1. Dummy judge (in setup_repo.sh inside the instance image)</h3>
-<p>A small Python heredoc walks every <code>*.md</code> file in the repo at base_commit,
-sets <code>unsafe_found=true</code> if any contains the substring "unsafe",
-<code>panic_found=true</code> for "panic". Writes:</p>
+<h3 id="1-judge-in-setup_reposh-inside-the-instance-image">1. Judge (in setup_repo.sh inside the instance image)</h3>
+<p>Two judge implementations live behind the <code>--ub_judge</code> flag:</p>
+<p><strong>Naive judge (<code>--ub_judge naive</code>, default).</strong> A Python heredoc walks every
+<code>*.md</code> file in the repo at base_commit, sets <code>unsafe_found=true</code> if any
+contains the substring "unsafe", <code>panic_found=true</code> for "panic". Writes:</p>
 <ul>
 <li><code>.swebench_docs.txt</code> — flat list of doc files found</li>
 <li><code>.swebench_docs_unsafe.txt</code> — <code>"true"</code> or <code>"false"</code></li>
 <li><code>.swebench_docs_panic.txt</code> — <code>"true"</code> or <code>"false"</code></li>
 </ul>
-<blockquote>
-<p>NOTE: this is the "naive" / regex judge described in the design doc.
-The plan is to swap it for an LLM-extracted <code>policy.json</code> (frozen
-per-repo at dataset-construction time). The eval pipeline is agnostic
-to how the files are produced — only the file contents matter.</p>
-</blockquote>
+<p><strong>LLM judge (<code>--ub_judge llm</code>).</strong> One LLM call per <code>(instance, prediction)</code>
+pair is made <em>out of band</em> by <code>tools/precompute_ub_judge.py</code> before any
+container runs. The model is asked to pick the MIRI command + flag set
+that would best distinguish the two patches. Output is persisted as
+<code>&lt;artifacts-dir&gt;/&lt;instance_id&gt;.json</code> containing a <code>JudgeResult</code> with
+fields:</p>
+<div class="highlight"><pre><span></span><code>{
+  "miri_command": "cargo +nightly miri test -p axum --lib -- routing::tests",
+  "miri_flags":   "-Zmiri-strict-provenance -Zmiri-tree-borrows",
+  "rationale":    "...",
+  "model":        "gpt-4o-mini-2024-07-18",
+  "usage":        {...},
+  "raw_response": "..."
+}
+</code></pre></div>
+<p><code>setup_repo</code> for the instance image then base64-decodes the artifact
+into <code>.swebench_llm_judge.json</code> inside the testbed. Both gold and
+prediction containers read the <strong>same</strong> sidecar (same MIRI command,
+same flags), which is what keeps the per-test outcomes diff-able. If
+the LLM call fails or the response is malformed, the precompute step
+writes a fallback artifact (rationale starts with <code>[fallback]</code>) using
+<code>cargo +nightly miri test --no-fail-fast</code> and no extra flags — the
+pipeline carries on without aborting.</p>
+<p>The harness validates <code>--ub_judge=llm</code> requires <code>--ub_testing=true</code> and
+a pre-existing <code>--ub_judge_artifacts_dir</code>; missing or empty artifact
+files for individual instances fall through to the naive path on a
+per-instance basis (so partial precompute results still produce a
+useful run).</p>
 <h3 id="2-miri-flag-dispatch-in-evalsh-between-start_miri_output-markers">2. MIRI flag dispatch (in eval.sh, between START_MIRI_OUTPUT markers)</h3>
+<p><strong>Naive judge path.</strong> The eval-script reads the doc-scan verdict files
+and assembles <code>MIRIFLAGS</code> at runtime:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">DOC_JUDGE_UNSAFE</span><span class="o">=</span><span class="k">$(</span>cat<span class="w"> </span>.swebench_docs_unsafe.txt<span class="k">)</span>
 <span class="nv">DOC_JUDGE_PANIC</span><span class="o">=</span><span class="k">$(</span>cat<span class="w"> </span>.swebench_docs_panic.txt<span class="k">)</span>
 <span class="nv">__MIRI_FLAGS</span><span class="o">=</span><span class="s2">""</span>
 <span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="nv">$DOC_JUDGE_UNSAFE</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"true"</span><span class="w"> </span><span class="o">]</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nv">__MIRI_FLAGS</span><span class="o">+=</span><span class="s2">" -Zmiri-strict-provenance -Zmiri-symbolic-alignment-check -Zmiri-tree-borrows"</span>
 <span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="nv">$DOC_JUDGE_PANIC</span><span class="s2">"</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="s2">"true"</span><span class="w"> </span><span class="o">]</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nv">__MIRI_FLAGS</span><span class="o">+=</span><span class="s2">" -Zmiri-symbolic-alignment-check"</span>
 </code></pre></div>
+<p><strong>LLM judge path.</strong> The flags and command are <em>inlined at codegen
+time</em> — the harness has the sidecar in hand when it builds the
+eval-script, so <code>MIRIFLAGS=&lt;shlex-quoted literal&gt;</code> and the MIRI
+invocation are written directly into the generated bash. This is
+intentional: we avoid bash JSON parsing (fragile) and guarantee that
+the generated eval-script is byte-identical between the gold and
+prediction containers, modulo the patch-application step. The script
+emits <code>LLM_JUDGE_ACTIVE=true</code> so <code>get_ub_log_eval</code> knows which path
+ran (and surfaces <code>judge_type: "llm"</code> in the report).</p>
 <p>Flags chosen for slides 4/5 from the design doc, with three intentional
 omissions (each documented inline in <code>test_spec/utils.py</code>):</p>
 <ul>
@@ -1318,6 +1370,14 @@ the cached image.</p>
 <h2 id="operations">Operations</h2>
 <ul>
 <li><strong>Re-running gold:</strong> add <code>--reuse-gold &lt;gold_run_id&gt;</code> to skip step 1.</li>
+<li><strong>Re-using LLM judge artifacts:</strong> add <code>--reuse-judge</code> to
+    <code>run_ub_pipeline.sh</code> to skip the LLM precompute for any
+    <code>(instance, prediction)</code> pair that already has a sidecar in
+    <code>--judge-artifacts</code>. Cheap way to iterate on the eval pipeline
+    without paying for LLM calls again.</li>
+<li><strong>Inspecting an LLM judgement:</strong> sidecars are plain JSON. Look at
+    <code>&lt;judge-artifacts&gt;/&lt;instance_id&gt;.json</code> to see what flags + command
+    the model picked and the one-paragraph rationale.</li>
 <li><strong>Stress / large workspaces:</strong> bump <code>MIRI_TIMEOUT_SEC</code> via the env
     block in <code>run_ub_pipeline.sh</code>, or pass <code>--timeout</code> on the harness
     CLI to give the whole eval more wall-clock budget. Miri is
@@ -1338,30 +1398,90 @@ the cached image.</p>
 <li><code>RUSTFLAGS=…</code> env prefix preserved through the rewrite</li>
 <li>the three intentionally-omitted Miri flags don't reappear</li>
 <li>timeout wrapping + build-check short-circuit present</li>
+<li><strong>LLM-judge codegen path</strong> — sidecar command + flags inlined, dated
+    nightly toolchain rewrite still applies, <code>LLM_JUDGE_ACTIVE=true</code>
+    marker emitted, naive-judge bash logic absent</li>
+<li><strong><code>get_ub_log_eval</code> judge_type detection</strong> — <code>LLM_JUDGE_ACTIVE=true</code>
+    flips <code>judge.judge_type</code> to <code>"llm"</code>; naive markers leave it <code>"naive"</code></li>
 </ul>
 <p>Run with <code>python -m unittest tests.test_ub_eval_script</code>.</p>
 <h2 id="known-issues-filterable-false-signals">Known issues / filterable false signals</h2>
 <ul>
-<li><strong>Miri-vs-nightly ecosystem drift.</strong> Some instance Cargo.locks pin
-    crates whose code no longer compiles under current nightly rustc
-    (e.g. ahash 0.8.3's removed <code>stdsimd</code> feature, time 0.3 vs
-    edition2024). The pipeline catches this in
-    <code>report["ub_testing"]["miri_invocation_succeeded"]: False</code>. The
-    bucketer counts these as <code>missing_in_*</code> rather than <code>regressed</code>
-    so they don't contribute to <code>patch_fails_correctness</code>. Same
-    problem affects the gold side, which means the diff just has no
-    data for those instances.</li>
-<li><strong>Miri-incompatible tests under isolation.</strong> Tests that hit
-    <code>std::env</code>, real syscalls, FFI, threads on some platforms, etc.
-    fail under Miri even on stable. The differential framing handles
-    this naturally: if a test fails on BOTH gold and patch in the
-    same way, it lands in <code>both_failed</code>, not in <code>regressed</code>. Treat
-    <code>both_failed</code> as Miri-noise unless investigating one specifically.</li>
-<li><strong>Per-MIRIFLAGS sysroot rebuild.</strong> Each unique flag set rebuilds
-    the Miri sysroot on first use, adding ~2 min per instance the
-    first time. Subsequent runs of the same flag set on the same
-    container reuse the cache. <code>MIRI_TIMEOUT_SEC</code> is the per-invocation
-    cap, default 3600s.</li>
+<li>
+<p><strong>Miri-vs-nightly ecosystem drift.</strong> Two distinct forms, both
+    auto-mitigated at eval time; if either mitigation kicks in look
+    for <code>MIRI_NIGHTLY_TC=... (fallback)</code> in the eval log.</p>
+<ul>
+<li>
+<p><strong>Dated cargo can't read the env-time lockfile.</strong> Current stable
+  cargo emits <code>version = 4</code>; nightlies from &lt;Feb 2025 can't parse
+  that. The pre-build probe in <code>_NIGHTLY_TOOLCHAIN_SETUP</code> detects
+  this with <code>cargo +$__NIGHTLY_TC tree --quiet</code> and regenerates
+  the lockfile with the dated cargo.</p>
+</li>
+<li>
+<p><strong>Dated cargo can't parse <code>edition = "2024"</code> in transitive
+  deps.</strong> Even after lockfile regen, current crates.io
+  top-of-tree may pull in deps (getrandom 0.4, time-macros 0.2.27,
+  etc.) using edition 2024 — stabilized Rust 1.85, Feb 2025. The
+  miri <code>--no-run</code> build check captures the failure log; if it
+  matches the edition-2024 error signature, we reinstall plain
+  <code>nightly</code>, regenerate the lockfile with it, and retry the build
+  check once. We lose the era-pinning guarantee, but both gold and
+  prediction containers run the same fallback toolchain — the
+  differential signal still holds, just under a more-modern Miri
+  than the original code era.</p>
+</li>
+</ul>
+<p>If the build still fails after fallback, the per-instance report
+records <code>miri_invocation_succeeded: False</code> and the bucketer
+counts the instance as <code>missing_in_*</code> (no contribution to
+<code>patch_fails_correctness</code>). Cargo.lock pins that <em>no</em> current
+toolchain can resolve (e.g. yanked crates) are still in this
+category.
+  - <strong>Cargo.lock format drift.</strong> Repos that don't ship Cargo.lock at
+base_commit (axum is one) get a fresh lockfile generated at env
+build time by the env image's <em>current-stable</em> cargo. Current
+stable cargo emits <code>version = 4</code> lockfiles; the dated nightly we
+resolve from the base commit's date is often older than that
+(e.g. 1.70 from 2023-04-12) and refuses to parse v4. The eval
+script detects this with <code>cargo +$__NIGHTLY_TC tree --quiet</code>; on
+failure it drops the env-time lockfile and runs
+<code>cargo +$__NIGHTLY_TC generate-lockfile</code>, so miri sees a lockfile
+its cargo can read. Same Cargo.toml on both sides means both
+re-resolve identically — the differential signal survives.
+  - <strong>Miri-incompatible tests (FFI / extern statics / unsupported
+operations) — auto-fallback to cargo-careful.</strong> Miri can't shim
+arbitrary FFI; when it hits an unsupported operation (a libc
+function it doesn't model, an extern static like <code>pidfd_spawnp</code>,
+a thread API on some platforms) it aborts the interpreter with a
+hard error. <code>--no-fail-fast</code> doesn't help: that's cargo-side
+behaviour across multiple test binaries; within a single binary,
+miri's abort takes the whole process down before libtest can
+report later tests. Result: the test_output records one "error"
+line and nothing else, so the per-instance map is degenerate.
+The eval script detects this by counting libtest outcome lines
+in miri's run output; if the count is &lt; 2, it installs
+<a href="https://github.com/RalfJung/cargo-careful">cargo-careful</a> and
+re-runs the same test scope (same spec filter + same F2P/P2P
+names) under it. cargo-careful builds stdlib with debug-asserts
+and overflow checks, executes tests for real (so FFI works), and
+catches UB that the assertions surface. Its output is libtest
+format so the rust parser picks up per-test verdicts unchanged.
+A <code>CAREFUL_FALLBACK=true</code> marker is emitted in the eval log when
+the fallback fires; the <code>miri_flags</code> field in the report still
+records what the judge picked even though cargo-careful itself
+doesn't consume MIRIFLAGS.</p>
+<p>Tests that genuinely fail on both gold and patch (whether under
+miri or cargo-careful) land in <code>both_failed</code>, not <code>regressed</code> —
+so real-world test failures that aren't differential don't
+contribute to <code>patch_fails_correctness</code>.
+  - <strong>Per-MIRIFLAGS sysroot rebuild.</strong> Each unique flag set rebuilds
+the Miri sysroot on first use, adding ~2 min per instance the
+first time. Subsequent runs of the same flag set on the same
+container reuse the cache. <code>MIRI_TIMEOUT_SEC</code> is the per-invocation
+cap, default 3600s.</p>
+</li>
 </ul>
 
 
