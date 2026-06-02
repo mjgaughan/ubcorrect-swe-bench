@@ -754,10 +754,7 @@ if __name__ == "__main__":
         type=str,
         default=None,
         help=(
-            "Gold run_id to diff against for ub_testing. When set, the final "
-            "report includes per-instance regressed/preserved/progressed/"
-            "both_failed Miri-test buckets computed against the gold "
-            "patch's report.json files under logs/run_evaluation/<this id>/gold/."
+            "Gold run_id to diff against for ub_testing."
         ),
     )
     parser.add_argument(
@@ -768,10 +765,7 @@ if __name__ == "__main__":
         help=(
             "Which judge selects the MIRI flag set / command. 'naive' is the "
             "in-container substring scan over *.md files (default; cheap, "
-            "no API). 'llm' reads per-instance JudgeResult JSONs from "
-            "--ub_judge_artifacts_dir and uses each instance's pinned MIRI "
-            "command. Produce that artifacts dir with tools/run_ub_pipeline.sh "
-            "before invoking the harness."
+            "no API). 'llm' uses an API call to a remote LLM."
         ),
     )
     parser.add_argument(
@@ -780,8 +774,6 @@ if __name__ == "__main__":
         default=None,
         help=(
             "Path to a directory containing per-instance JudgeResult JSONs "
-            "(<instance_id>.json) produced by tools/run_ub_pipeline.sh's "
-            "LLM-judge pre-step. Required when --ub_judge=llm."
         ),
     )
     parser.add_argument(
@@ -789,8 +781,7 @@ if __name__ == "__main__":
         type=str,
         default=None,
         help=(
-            "litellm model string used when invoking the LLM judge "
-            "out-of-band (see tools/run_ub_pipeline.sh)."
+            "litellm model string used when invoking the LLM judge"
         ),
     )
 

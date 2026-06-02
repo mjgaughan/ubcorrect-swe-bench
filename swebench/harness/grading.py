@@ -48,20 +48,6 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
           "miri_tests_status": {test_name: TestStatus.value, ...},
           "miri_invocation_succeeded": bool,
         }
-
-    `miri_tests_status` is parsed with the same per-repo cargo parser
-    used for regular tests; Miri's libtest output is byte-compatible.
-
-    Two judge paths emit slightly different markers:
-
-      * naive path (DOC_JUDGE_UNSAFE/DOC_JUDGE_PANIC + MIRI_FLAGS_RESOLVED)
-      * llm path (LLM_JUDGE_ACTIVE=true + MIRI_FLAGS_RESOLVED only — the
-        unsafe/panic verdicts don't exist; the LLM picked flags directly)
-
-    We detect the LLM path off the `LLM_JUDGE_ACTIVE=true` line and
-    populate the judge dict accordingly. Downstream consumers
-    (diff_ub_reports, summary writers) can branch on `judge_type` if
-    they care.
     """
     try:
         with open(log_fp) as f:
@@ -105,12 +91,6 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
     parser = MAP_REPO_TO_PARSER.get(test_spec.repo)
     miri_status = parser(miri_section, test_spec) if parser else {}
 
-    # When a cargo-careful fallback fired, the miri section contains both the
-    # miri run (which may have aborted with "error: unsupported operation" for
-    # the first test it attempted) and the careful run. The careful run covers
-    # only the sampled F2P+P2P tests. Tests that appeared as miri-abort FAILEDs
-    # but were not in the careful scope are environmental limitations, not real
-    # failures — drop them so they don't pollute miri_tests_status.
     if judge["careful_fallback"] and "CAREFUL_FALLBACK=true" in miri_section:
         careful_section = miri_section.split("CAREFUL_FALLBACK=true", 1)[1]
         careful_status = parser(careful_section, test_spec) if parser else {}
@@ -124,9 +104,7 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         # Careful results take precedence for any test it covered.
         miri_status.update(careful_status)
 
-    # Prefer the explicit marker emitted by the eval script. Fall back to
-    # inferring from the parsed status map for logs produced before the
-    # MIRI_INVOCATION_SUCCEEDED marker was added.
+    # Prefer the explicit marker emitted by the eval script. 
     if miri_invocation_succeeded is None:
         miri_invocation_succeeded = bool(miri_status)
 

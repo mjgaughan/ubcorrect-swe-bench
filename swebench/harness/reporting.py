@@ -160,7 +160,7 @@ def make_run_report(
     # up the same instance under the gold baseline run dir and compute
     # regressed/preserved/progressed/both_failed via diff_ub_reports.
     if ub_baseline_run_id is not None:
-        from tools.diff_ub_reports import diff as _diff_ub  # local import to keep harness optional dep
+        from tools.diff_ub_reports import diff as _diff_ub 
         ub_summary: dict = {}
         patch_regression_ids: set[str] = set()
         tool_mismatch_ids: set[str] = set()
@@ -187,7 +187,6 @@ def make_run_report(
                     patch_rep = json.load(f)
                 with open(gold_report_path) as f:
                     gold_rep = json.load(f)
-                # Only diff if both sides actually emitted a ub_testing block.
                 if not (
                     patch_rep[instance_id].get("ub_testing")
                     and gold_rep[instance_id].get("ub_testing")
@@ -199,9 +198,6 @@ def make_run_report(
                     tool_mismatch_ids.add(instance_id)
                 elif d["patch_fails_correctness"]:
                     patch_regression_ids.add(instance_id)
-                # Write the full ub diff detail back into the per-instance
-                # report.json so it's visible without the top-level summary.
-                # Also demote resolved→False when patch_fails_correctness.
                 patch_rep[instance_id]["ub_diff"] = d
                 if d["patch_fails_correctness"]:
                     patch_rep[instance_id]["resolved"] = False
@@ -216,8 +212,6 @@ def make_run_report(
             report["ub_tool_mismatch_ids"] = sorted(tool_mismatch_ids)
             report["ub_patch_regressed_count"] = len(patch_regression_ids)
             report["ub_patch_regressed_ids"] = sorted(patch_regression_ids)
-            # Per-instance detail is written into each report.json directly;
-            # omit it from the top-level summary to keep it concise.
     if not client:
         report.update(
             {
@@ -229,9 +223,7 @@ def make_run_report(
     model_slug = list(predictions.values())[0][KEY_MODEL].replace("/", "__")
     report_filename = model_slug + f".{run_id}" + ".json"
     # Gold baseline runs in the UB-testing pipeline are support artifacts —
-    # keep their top-level summary inside the log directory so only the patch
-    # run report appears at the repo root. Detect "gold UB run" by checking
-    # whether this is a gold run where any instance emitted a ub_testing block.
+    # keep their top-level summary inside the log directory. 
     is_gold_ub_run = model_slug == "gold" and any(
         (RUN_EVALUATION_LOG_DIR / run_id / "gold" / iid / LOG_REPORT).exists()
         and json.loads(
