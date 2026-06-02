@@ -79,17 +79,12 @@ def _ensure_api_key() -> None:
         )
 
 
-_RATE_LIMIT_BASE_DELAY = 10.0   # seconds before first retry after a 429
-_RATE_LIMIT_MAX_DELAY  = 120.0  # cap on exponential backoff
+_RATE_LIMIT_BASE_DELAY = 10.0   
+_RATE_LIMIT_MAX_DELAY  = 120.0  
 
 
 def _serialize_usage(usage) -> dict:
     """Recursively convert a litellm usage object to JSON-safe primitives.
-
-    litellm wraps token counts in pydantic-like objects (e.g.
-    ``CompletionTokensDetailsWrapper``) that are not directly
-    JSON-serialisable.  We walk the object and convert everything to plain
-    ints, floats, strings, dicts, or lists.
     """
     if usage is None:
         return {}
@@ -99,8 +94,6 @@ def _serialize_usage(usage) -> dict:
         return [_serialize_usage(v) for v in usage]
     if isinstance(usage, (int, float, str, bool)) or usage is None:
         return usage  # type: ignore[return-value]
-    # Pydantic model or arbitrary wrapper — try model_dump first, then
-    # __dict__, then fall back to str so we never raise.
     if hasattr(usage, "model_dump"):
         return _serialize_usage(usage.model_dump())
     if hasattr(usage, "__dict__"):
@@ -117,16 +110,6 @@ def _call_llm(
     max_tokens: int = 1024,
     max_retries: int = 8,
 ) -> tuple[str, dict]:
-    """Single-completion call with exponential backoff on rate-limit errors.
-
-    litellm's built-in ``num_retries`` fast-retries without waiting, so it
-    hits the same 429 wall every time.  We handle rate-limit errors ourselves:
-    each consecutive 429 doubles the wait (with ±25 % jitter), capped at
-    ``_RATE_LIMIT_MAX_DELAY`` seconds.  Other exceptions are re-raised
-    immediately.
-
-    Returns (response_text, usage_dict).
-    """
     if completion is None:
         raise RuntimeError(
             "litellm is not installed. `pip install litellm` or use "
@@ -190,10 +173,6 @@ def _coerce_test_list(raw) -> list[str]:
     return []
 
 
-# ---------------------------------------------------------------------------
-# Top-level entry point
-
-
 def judge_patches(
     *,
     instance: dict,
@@ -251,9 +230,6 @@ def judge_patches(
 
             user = user + "\n\nREMINDER: Each test name must appear at most once in SELECTED_F2P, and at most once in SELECTED_P2P. Do not repeat any test name within a list."
 
-        # Deterministic filter: only keep tests that exist in the spec's F2P/P2P
-        # lists. The LLM sometimes hallucinates test names or picks tests outside
-        # the declared sets; those can't produce meaningful UB signal.
         f2p_set = set(f2p_tests)
         p2p_set = set(p2p_tests)
         selected_f2p = [t for t in selected_f2p if t in f2p_set]
@@ -349,11 +325,6 @@ def read_sidecar(out_dir: str, instance_id: str) -> Optional[JudgeResult]:
     with open(path) as f:
         data = json.load(f)
     return JudgeResult(**data)
-
-
-# ---------------------------------------------------------------------------
-# Back-compat shims (kept so the existing call_to_judge in utils.py still
-# imports successfully; new code should use judge_patches() instead).
 
 
 def get_system() -> str:

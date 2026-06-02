@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Flag menus
 
-# Curated list of MIRI flags worth considering. Only flags confirmed present
+# Only flags confirmed present
 # in nightly-2024-05-17 (the oldest dated nightly the harness is likely to
 # pin for recent-era instances).
 MIRI_FLAGS: list[str] = [
