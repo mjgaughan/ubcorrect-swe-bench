@@ -29,7 +29,7 @@ tools/run_ub_pipeline.sh \
 # stays meaningful.
 export OPENAI_API_KEY=sk-...
 tools/run_ub_pipeline.sh \
-    --dataset selected_65.jsonl \
+    --dataset_name user/dataset (HF dataset) \
     --predictions model_under_test_preds.jsonl \
     --judge llm \
     --judge-model gpt-4o-mini-2024-07-18 \
