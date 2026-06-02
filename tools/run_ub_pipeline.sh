@@ -23,7 +23,7 @@
 #       --patch-tag <some-label>      # default: patch_$(date)
 #       --max-workers 4               # default: 4
 #       --timeout 7200                # default: 7200
-#       [--judge naive|llm]           # default: naive
+#       [--judge naive|llm]           # default: llm
 #       [--judge-model gpt-...]       # default from llm_judge.DEFAULT_MODEL
 #       [--judge-artifacts <dir>]     # default: logs/ub_judge/$(date)
 #       [--judge-rps 0.5]             # max LLM requests/sec (default: 0.5)
@@ -50,7 +50,7 @@ PATCH_TAG=""
 MAX_WORKERS=1
 TIMEOUT=7200
 REUSE_GOLD=""
-JUDGE="naive"
+JUDGE="llm"
 JUDGE_MODEL=""
 JUDGE_ARTIFACTS=""
 JUDGE_RPS="5"

@@ -31,6 +31,9 @@ import json
 import logging
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 import random
 import traceback
@@ -104,6 +107,7 @@ class JudgeResult:
     model: str
     usage: dict = field(default_factory=dict)
     raw_response: Optional[str] = None
+    user_prompt: Optional[str] = None
     sampled_f2p: list = field(default_factory=list)
     sampled_p2p: list = field(default_factory=list)
     careful_flags: list = field(default_factory=list)
@@ -163,12 +167,14 @@ test --no-fail-fast` and explain in RATIONALE.
 _USER = """
 Repo: {repo}
 Instance: {instance_id}
-Project coding documentation: {documentation}
 
-Examine the project coding documentation and identify governance of \
-undefined behavior such as 'safe' Rust code or panic!() use. This \
-UB governance may be either strict rules or guidance. These rules exemplify \
-which Rust UB project contributors care about. 
+------- Project coding documentation text -----
+ {documentation}
+
+ -----------------------------------------------
+Examine the above documentation and identify guidelines regarding \
+undefined behavior such as 'safe' Rust code or panic!() use. Use these guidelines to \
+inform the UB that your differential testing approach focuses on.
 
 Patches for this instance: 
     Oracle patch (the canonical fix):
@@ -229,12 +235,14 @@ Do not emit anything else.
 _CAREFUL_USER = """
 Repo: {repo}
 Instance: {instance_id}
-Project coding documentation: {documentation}
 
-Examine the project coding documentation and identify governance of \
-undefined behavior such as 'safe' Rust code or panic!() use. This \
-UB governance may be either strict rules or guidance. These rules exemplify \
-which Rust UB project contributors care about. 
+------- Project coding documentation text -----
+ {documentation}
+
+ -----------------------------------------------
+Examine the above documentation and identify guidelines regarding \
+undefined behavior such as 'safe' Rust code or panic!() use. Use these guidelines to \
+inform the UB that your differential testing approach focuses on.
 
 Patches for this instance: 
     Oracle patch:
@@ -306,31 +314,18 @@ _DOC_FILENAMES: list[str] = [
 ]
 
 
-def load_project_docs(repo_root: str) -> str:
-    """Return the concatenated text of any recognised coding-doc files found
-    under *repo_root*, or an empty string if none exist.
-
-    Looks for the following files (case-sensitive) directly under the repo
-    root, in this order:
-        CODING.md, CONTRIBUTING.md, code_style.md, SECURITY.md
-
-    Each found file is included as a labelled section so the LLM can
-    distinguish them.  Files that exist but are empty are silently skipped.
-    """
-    root = os.getcwd() if repo_root is None else repo_root
-    # Build a name->path map: for each target filename walk the whole tree
-    # and keep the shallowest match (fewest path components wins).
+def _search_docs_in_tree(root: str) -> str:
+    """Walk *root* for recognised doc files and return concatenated sections."""
     found: dict[str, str] = {}
     for dirpath, _, filenames in os.walk(root):
         for name in _DOC_FILENAMES:
             if name in filenames and name not in found:
                 found[name] = os.path.join(dirpath, name)
-        # Stop descending once we have all targets.
         if len(found) == len(_DOC_FILENAMES):
             break
 
     sections: list[str] = []
-    for name in _DOC_FILENAMES:          # preserve the canonical ordering
+    for name in _DOC_FILENAMES:
         path = found.get(name)
         if path is None:
             continue
@@ -344,10 +339,56 @@ def load_project_docs(repo_root: str) -> str:
         rel = os.path.relpath(path, root)
         sections.append(f"### {rel}\n\n{text}")
         logger.debug("Loaded project doc: %s (%d chars)", path, len(text))
-    if not sections:
-        logger.debug("No project coding docs found under %s", root)
+    return "\n\n".join(sections) if sections else ""
+
+
+def load_project_docs(repo: str, base_commit: str) -> str:
+    """Shallow-clone *repo* at *base_commit* into a temp dir, search for
+    recognised coding-doc files, return their concatenated text, then
+    delete the clone.  Returns ``"(none found)"`` on any failure.
+
+    *repo* is the GitHub ``owner/name`` slug (e.g. ``nushell/nushell``).
+    """
+    if not repo or not base_commit:
         return "(none found)"
-    return "\n\n".join(sections)
+    clone_url = f"https://github.com/{repo}.git"
+    tmp = tempfile.mkdtemp(prefix="swebench_docs_")
+    try:
+        subprocess.run(
+            ["git", "clone", "--depth", "1", "--quiet",
+             "--no-tags", clone_url, tmp],
+            check=True,
+            capture_output=True,
+            timeout=120,
+        )
+        # Attempt to check out the exact base commit; fall back to whatever
+        # HEAD the shallow clone gave us (still close enough for doc search).
+        subprocess.run(
+            ["git", "-C", tmp, "fetch", "--depth", "1", "--quiet",
+             "origin", base_commit],
+            capture_output=True,
+            timeout=60,
+        )
+        subprocess.run(
+            ["git", "-C", tmp, "checkout", "--quiet", base_commit],
+            capture_output=True,
+            timeout=30,
+        )
+        result = _search_docs_in_tree(tmp)
+        if result:
+            logger.info(
+                "load_project_docs: found docs for %s@%s (%d chars): %s",
+                repo, base_commit[:8], len(result),
+                [s.split("\n")[0] for s in result.split("\n\n###")],
+            )
+        else:
+            logger.info("load_project_docs: no docs found for %s@%s", repo, base_commit[:8])
+        return result or "(none found)"
+    except Exception as exc:
+        logger.warning("load_project_docs: failed for %s@%s: %s", repo, base_commit[:8], exc)
+        return "(none found)"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _coerce_test_list(raw) -> list[str]:
@@ -559,7 +600,6 @@ def judge_patches(
     instance: dict,
     prediction_patch: str,
     model: str = DEFAULT_MODEL,
-    repo_root: Optional[str] = None,
 ) -> JudgeResult:
     """Return a JudgeResult for (instance.patch, prediction_patch).
 
@@ -567,11 +607,9 @@ def judge_patches(
     pair, before the harness runs. Result is persisted as a sidecar
     and consumed by both gold and prediction containers via setup_repo.
 
-    *repo_root* is the local path to a checkout of the repo (used to
-    load any CODING.md / CONTRIBUTING.md / code_style.md / SECURITY.md
-    files that inform the LLM's flag selection).  When omitted the
-    current working directory is tried, which is correct when this
-    function is called from inside a checked-out worktree.
+    Documentation is loaded by shallow-cloning the repo at base_commit
+    into a temporary directory, searching for CODING.md / CONTRIBUTING.md
+    / code_style.md / SECURITY.md, then deleting the clone.
 
     Failures (LLM down, parse mismatch, etc.) are recovered into a
     safe default JudgeResult that runs `cargo +nightly miri test` with
@@ -586,8 +624,7 @@ def judge_patches(
     f2p_tests = _coerce_test_list(instance.get("FAIL_TO_PASS"))
     p2p_tests = _coerce_test_list(instance.get("PASS_TO_PASS"))
 
-    docs_root = repo_root if repo_root is not None else os.getcwd()
-    documentation = load_project_docs(docs_root)
+    documentation = load_project_docs(repo, base_commit)
 
     system = render_system_prompt()
     user = render_user_prompt(
@@ -638,6 +675,7 @@ def judge_patches(
             model=model,
             usage=usage,
             raw_response=raw,
+            user_prompt=user,
             sampled_f2p=selected_f2p,
             sampled_p2p=selected_p2p,
             careful_flags=careful_flags,
