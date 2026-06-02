@@ -134,6 +134,9 @@ between the two patches. If there are less than 3 tests in a list, select all te
 Do not select tests that are not in the list. Try to select unit tests and not integration tests. \
 Record your selections in SELECTED_F2P and SELECTED_P2P, \
 then use those names as the libtest filters in MIRI_COMMAND.
+
+REMINDER: Each test name must appear at most once in SELECTED_F2P,\
+and at most once in SELECTED_P2P. Do not repeat any test name within a list."
 """
 
 # ---------------------------------------------------------------------------

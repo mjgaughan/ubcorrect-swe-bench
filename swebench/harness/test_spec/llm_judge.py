@@ -63,6 +63,9 @@ class JudgeResult:
     sampled_p2p: list = field(default_factory=list)
     careful_flags: list = field(default_factory=list)
     careful_rationale: str = ""
+    careful_user_prompt: Optional[str] = None
+    careful_raw_response: Optional[str] = None
+    careful_usage: dict = field(default_factory=dict)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -216,26 +219,16 @@ def judge_patches(
         p2p_tests=p2p_tests,
     )
     try:
-        for attempt in range(2):
-            raw, usage = _call_llm(system, user, model=model)
-            flags, command, rationale, selected_f2p, selected_p2p = parse_response(raw)
-
-            has_duplicates = (
-                len(selected_f2p) != len(set(selected_f2p)) or
-                len(selected_p2p) != len(set(selected_p2p))
-            )
-
-            if not has_duplicates:
-                break
-
-            user = user + "\n\nREMINDER: Each test name must appear at most once in SELECTED_F2P, and at most once in SELECTED_P2P. Do not repeat any test name within a list."
-
+        #Initial MIRI Prompt
+        raw, usage = _call_llm(system, user, model=model)
+        flags, command, rationale, selected_f2p, selected_p2p = parse_response(raw)
         f2p_set = set(f2p_tests)
         p2p_set = set(p2p_tests)
         selected_f2p = [t for t in selected_f2p if t in f2p_set]
         selected_p2p = [t for t in selected_p2p if t in p2p_set]
 
-        careful_flags, careful_rationale = _judge_careful_flags(
+        #Cargo-Careful Prompt
+        careful_flags, careful_rationale, careful_user, careful_raw, careful_usage = _judge_careful_flags(
             instance_id=instance_id,
             repo=repo,
             gold_patch=gold_patch,
@@ -255,8 +248,11 @@ def judge_patches(
             sampled_p2p=selected_p2p,
             careful_flags=careful_flags,
             careful_rationale=careful_rationale,
+            careful_user_prompt=careful_user,
+            careful_raw_response=careful_raw,
+            careful_usage=careful_usage,
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  
         logger.error(
             "LLM judge fell back for %s: %s\n%s",
             instance_id,
@@ -281,12 +277,11 @@ def _judge_careful_flags(
     prediction_patch: str,
     documentation: str,
     model: str,
-) -> tuple[list[str], str]:
+) -> tuple[list[str], str, str, Optional[str], dict]:
     """Ask the LLM to pick cargo-careful RUSTFLAGS for the careful fallback.
 
-    Returns (flags_list, rationale). On any failure returns ([], "[fallback] ...").
-    This is best-effort — the fallback runs cargo-careful without extra flags
-    if this call fails.
+    Returns (flags_list, rationale, user_prompt, raw_response, usage).
+    On any failure returns ([], "[fallback] ...", user_prompt, None, {}).
     """
     system = render_careful_system_prompt()
     user = render_careful_user_prompt(
@@ -297,11 +292,12 @@ def _judge_careful_flags(
         documentation=documentation,
     )
     try:
-        raw, _ = _call_llm(system, user, model=model)
-        return parse_careful_response(raw)
+        raw, usage = _call_llm(system, user, model=model)
+        flags, rationale = parse_careful_response(raw)
+        return flags, rationale, user, raw, usage
     except Exception as e:  # noqa: BLE001
         logger.warning("Careful-flags judge fell back for %s: %s", instance_id, e)
-        return [], f"[fallback] {e}"
+        return [], f"[fallback] {e}", user, None, {}
 
 
 # ---------------------------------------------------------------------------
