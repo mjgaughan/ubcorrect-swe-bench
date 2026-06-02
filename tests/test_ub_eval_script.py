@@ -202,7 +202,7 @@ class TestUbEvalScript(unittest.TestCase):
         # binary install must all appear.
         self.assertIn("MIRI_OUTCOME_COUNT=", joined)
         self.assertIn("CAREFUL_FALLBACK=true", joined)
-        self.assertIn("cargo install cargo-careful", joined)
+        self.assertIn("cargo +nightly install cargo-careful", joined)
         self.assertIn("cargo-careful", joined)
 
     def test_careful_uses_same_scope_as_miri(self):
@@ -225,7 +225,7 @@ class TestUbEvalScript(unittest.TestCase):
         )
         for line in careful_lines:
             self.assertIn("shell::env", line, f"careful line lost the spec scope: {line!r}")
-            self.assertIn("cargo +$__NIGHTLY_TC careful test", line)
+            self.assertIn("cargo +nightly careful test", line)
             # And it MUST NOT contain "miri test" — that would mean
             # the rewrite missed.
             self.assertNotIn(" miri test", line)
