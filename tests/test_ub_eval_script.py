@@ -187,6 +187,74 @@ class TestUbEvalScript(unittest.TestCase):
             f"expected __MIRI_FLAGS init line to include disable-isolation, joined:\n{joined}",
         )
 
+    # --- cargo-careful fallback ----------------------------------------
+
+    def test_careful_fallback_block_present(self):
+        """The miri eval block must include a guarded cargo-careful
+        fallback that fires when miri produced <2 parseable test
+        outcomes. miri aborts on the first unsupported operation
+        (FFI, extern static, etc.); without the fallback the per-test
+        bucket is empty even though the patch did something testable.
+        """
+        cmd = make_miri_eval_block(["cargo test --no-fail-fast"])
+        joined = "\n".join(cmd)
+        # The trigger var, the fallback marker, and the cargo-careful
+        # binary install must all appear.
+        self.assertIn("MIRI_OUTCOME_COUNT=", joined)
+        self.assertIn("CAREFUL_FALLBACK=true", joined)
+        self.assertIn("cargo install cargo-careful", joined)
+        self.assertIn("cargo-careful", joined)
+
+    def test_careful_uses_same_scope_as_miri(self):
+        """cargo-careful must run the SAME test scope as miri so the
+        differential is meaningful. Concretely the careful invocation
+        is the miri one with `miri test` rewritten to `careful test`,
+        same filter + same F2P/P2P names."""
+        cmd = make_miri_eval_block(
+            ["cargo test --no-fail-fast shell::env"]
+        )
+        joined = "\n".join(cmd)
+        # The careful invocation must keep the spec filter.
+        careful_lines = [
+            l for l in joined.split("\n")
+            if "careful test" in l and "timeout" in l
+        ]
+        self.assertTrue(
+            careful_lines,
+            f"expected at least one cargo-careful test line, got:\n{joined}",
+        )
+        for line in careful_lines:
+            self.assertIn("shell::env", line, f"careful line lost the spec scope: {line!r}")
+            self.assertIn("cargo +$__NIGHTLY_TC careful test", line)
+            # And it MUST NOT contain "miri test" — that would mean
+            # the rewrite missed.
+            self.assertNotIn(" miri test", line)
+
+    def test_careful_only_fires_when_miri_outcomes_below_threshold(self):
+        """The cargo-careful invocation must be guarded by the
+        MIRI_OUTCOME_COUNT < 2 condition. If miri ran cleanly we don't
+        want to double-execute."""
+        cmd = make_miri_eval_block(["cargo test"])
+        flat = []
+        for entry in cmd:
+            flat.extend(entry.split("\n"))
+        # Find the careful-test invocation line and the surrounding `if` guard
+        for i, line in enumerate(flat):
+            if "careful test" in line and "timeout" in line:
+                # Walk back to find the nearest `if [ ... __MIRI_OUTCOMES ...]; then`
+                guard_seen = False
+                for back in flat[max(0, i - 30):i]:
+                    if "__MIRI_OUTCOMES" in back and " -lt 2" in back:
+                        guard_seen = True
+                        break
+                self.assertTrue(
+                    guard_seen,
+                    f"careful test line at index {i} not under MIRI_OUTCOMES<2 guard:\n"
+                    + "\n".join(flat[max(0, i - 10):i + 2]),
+                )
+                return
+        self.fail("no `cargo +TC careful test` invocation found")
+
     # --- timeout + build-check short-circuit ----------------------------
 
     def test_timeout_wrapping(self):
@@ -418,6 +486,47 @@ class TestUbLogEvalLlmMarker(unittest.TestCase):
             FAIL_TO_PASS: list = []
             PASS_TO_PASS: list = []
         return _S()
+
+    def test_careful_fallback_output_is_parsed_when_in_miri_block(self):
+        """When the cargo-careful fallback fires, its libtest output
+        appears inside the START/END_MIRI_OUTPUT markers (alongside the
+        CAREFUL_FALLBACK=true marker). The existing rust log parser
+        must pick up its per-test outcomes since it's plain libtest
+        format — no special-case needed."""
+        from swebench.harness.grading import get_ub_log_eval
+        from swebench.harness.constants import (
+            START_MIRI_OUTPUT, END_MIRI_OUTPUT,
+        )
+        log_body = "\n".join([
+            f": '{START_MIRI_OUTPUT}'",
+            "LLM_JUDGE_ACTIVE=true",
+            'MIRI_FLAGS_RESOLVED="-Zmiri-strict-provenance"',
+            # Miri produced one error then aborted (real-world shape):
+            "test test_env::test_change_directory ... error: unsupported operation",
+            "MIRI_OUTCOME_COUNT=1",
+            "[miri] only 1 outcome(s) parsed; falling back to cargo-careful",
+            "CAREFUL_FALLBACK=true",
+            "[careful] running tests via cargo-careful",
+            # cargo-careful output: real libtest, real test names, real verdicts
+            "running 3 tests",
+            "test test_env::test_change_directory ... ok",
+            "test test_env::test_env_help ... ok",
+            "test test_env::test_env_version ... FAILED",
+            "test result: FAILED. 2 passed; 1 failed",
+            f": '{END_MIRI_OUTPUT}'",
+        ])
+        log_path = self._write_log(log_body)
+        result = get_ub_log_eval(self._fake_spec(), log_path)
+        self.assertIsNotNone(result)
+        ts = result["miri_tests_status"]
+        # The careful run's outcomes must be picked up. The miri-aborted
+        # test_change_directory got two verdicts (error then ok); we
+        # accept either — what matters is that the OTHER tests are
+        # present.
+        self.assertIn("test_env::test_env_help", ts)
+        self.assertIn("test_env::test_env_version", ts)
+        # invocation_succeeded should be True now since we have parsed results.
+        self.assertTrue(result["miri_invocation_succeeded"])
 
     def test_llm_marker_sets_judge_type(self):
         from swebench.harness.grading import get_ub_log_eval

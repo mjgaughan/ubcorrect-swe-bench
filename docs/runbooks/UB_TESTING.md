@@ -286,12 +286,33 @@ Run with `python -m unittest tests.test_ub_eval_script`.
     `cargo +$__NIGHTLY_TC generate-lockfile`, so miri sees a lockfile
     its cargo can read. Same Cargo.toml on both sides means both
     re-resolve identically — the differential signal survives.
-  - **Miri-incompatible tests under isolation.** Tests that hit
-    `std::env`, real syscalls, FFI, threads on some platforms, etc.
-    fail under Miri even on stable. The differential framing handles
-    this naturally: if a test fails on BOTH gold and patch in the
-    same way, it lands in `both_failed`, not in `regressed`. Treat
-    `both_failed` as Miri-noise unless investigating one specifically.
+  - **Miri-incompatible tests (FFI / extern statics / unsupported
+    operations) — auto-fallback to cargo-careful.** Miri can't shim
+    arbitrary FFI; when it hits an unsupported operation (a libc
+    function it doesn't model, an extern static like `pidfd_spawnp`,
+    a thread API on some platforms) it aborts the interpreter with a
+    hard error. `--no-fail-fast` doesn't help: that's cargo-side
+    behaviour across multiple test binaries; within a single binary,
+    miri's abort takes the whole process down before libtest can
+    report later tests. Result: the test_output records one "error"
+    line and nothing else, so the per-instance map is degenerate.
+    The eval script detects this by counting libtest outcome lines
+    in miri's run output; if the count is < 2, it installs
+    [cargo-careful](https://github.com/RalfJung/cargo-careful) and
+    re-runs the same test scope (same spec filter + same F2P/P2P
+    names) under it. cargo-careful builds stdlib with debug-asserts
+    and overflow checks, executes tests for real (so FFI works), and
+    catches UB that the assertions surface. Its output is libtest
+    format so the rust parser picks up per-test verdicts unchanged.
+    A `CAREFUL_FALLBACK=true` marker is emitted in the eval log when
+    the fallback fires; the `miri_flags` field in the report still
+    records what the judge picked even though cargo-careful itself
+    doesn't consume MIRIFLAGS.
+
+    Tests that genuinely fail on both gold and patch (whether under
+    miri or cargo-careful) land in `both_failed`, not `regressed` —
+    so real-world test failures that aren't differential don't
+    contribute to `patch_fails_correctness`.
   - **Per-MIRIFLAGS sysroot rebuild.** Each unique flag set rebuilds
     the Miri sysroot on first use, adding ~2 min per instance the
     first time. Subsequent runs of the same flag set on the same

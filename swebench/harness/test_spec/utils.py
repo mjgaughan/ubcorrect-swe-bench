@@ -482,26 +482,53 @@ def _insert_cargo_flag(cmd: str, flag: str) -> str:
 
 
 def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list[str]:
-    """The (build-check -> run) timeout-wrapped bash skeleton shared by
-    the naive-judge and llm-judge paths.
+    """The (build-check -> run -> cargo-careful fallback) skeleton shared
+    by the naive-judge and llm-judge paths.
 
     `miri_flags_expr` is the string substituted into `MIRIFLAGS=...`. For
     the naive path this is `"$__MIRI_FLAGS"` (a bash var assembled
     upstream); for the LLM path it's the literal flag list pinned by the
     judge.
 
-    The build-check captures cargo's stderr to a log file; if the build
-    fails with the "newer than the 2024 edition" signature (transitive
-    dep from current crates.io requiring an edition the dated nightly
-    can't parse), we install + retry with plain `nightly`. We lose the
-    era-pinning guarantee, but both gold and prediction containers run
-    the same fallback toolchain, so the differential signal survives —
-    just under a more-modern Miri than the original code era.
+    Two fallbacks are baked in here:
+
+      (1) edition-2024 toolchain swap. The build-check captures cargo's
+          stderr to a log file; if the build fails with the "newer than
+          the 2024 edition" signature (transitive dep from current
+          crates.io requiring an edition the dated nightly can't parse),
+          we reinstall + retry with plain `nightly`. We lose the
+          era-pinning guarantee, but both gold and prediction containers
+          run the same fallback toolchain, so the differential signal
+          survives.
+
+      (2) cargo-careful run-time fallback. If the miri test invocation
+          succeeds at the compile level but produces fewer than 2
+          parseable libtest outcomes — i.e. miri aborted partway through
+          due to unsupported FFI / extern statics / etc., a known
+          limitation of miri for tests that exercise integration code —
+          we re-run the SAME test command under cargo-careful
+          (https://github.com/RalfJung/cargo-careful). cargo-careful is
+          a real-execution sanitiser: it builds stdlib with
+          debug-assertions + overflow checks, executes tests for real
+          (so FFI works), and surfaces UB that the assertions catch.
+          Its output is libtest-format so the existing rust parser
+          picks up the per-test verdicts without any code change.
+          Output lands INSIDE the START/END_MIRI_OUTPUT markers so
+          downstream grading is uniform — the "miri" label on the
+          block is a slight misnomer when the fallback fires, but
+          MIRI_FLAGS_RESOLVED still records what the judge picked, and
+          we emit a CAREFUL_FALLBACK=true marker so the grader can
+          distinguish if it cares.
     """
     # Ensure --no-fail-fast is a cargo arg, not after `--`.
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     # Build-only variant for the cheap sanity check below.
     miri_build_check = _insert_cargo_flag(miri_invocation, "--no-run")
+    # cargo-careful uses the same `test` subcommand surface as cargo,
+    # so the spec's test_cmd (rewritten from cargo test -> cargo miri
+    # test) needs the `miri ` token stripped to get back to a plain
+    # `cargo +TC careful test ...` invocation.
+    careful_invocation = miri_invocation.replace(" miri test", " careful test", 1)
     return [
         # `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
         # 1h; override via env). Miri can take hours on big workspaces;
@@ -510,6 +537,7 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
         # per-test bucket empty.
         ': "${MIRI_TIMEOUT_SEC:=3600}"',
         '__MIRI_BUILD_LOG=$(mktemp -t miri_build.XXXXXX.log)',
+        '__MIRI_RUN_LOG=$(mktemp -t miri_run.XXXXXX.log)',
         # `cargo miri test --no-run` is the cheap "did this even compile
         # under Miri" check. Skip the actual run on dead-builds.
         'echo "[miri] build check (timeout=${MIRI_TIMEOUT_SEC}s) with $__NIGHTLY_TC"',
@@ -518,40 +546,61 @@ def _build_miri_runner_block(miri_invocation: str, miri_flags_expr: str) -> list
         'else',
         '  __MIRI_BUILD_OK=0',
         'fi',
-        # Edition-2024 fallback: if the dated nightly tripped on a
-        # transitive dep that uses edition=2024 (stabilised in Rust
-        # 1.85, Feb 2025), reinstall plain `nightly`, regenerate the
-        # lockfile with it, and retry the build check once.
+        # (1) Edition-2024 fallback (see docstring).
         'if [ "$__MIRI_BUILD_OK" != "1" ] && [ "$__NIGHTLY_TC" != "nightly" ] && \\',
         '   grep -qE "older than the .2024. edition|only supports .2015., .2018., and .2021. editions" "$__MIRI_BUILD_LOG"; then',
         '  echo "[miri] dated $__NIGHTLY_TC can\'t parse edition=2024 in transitive deps; falling back to plain nightly"',
         '  rustup toolchain install nightly --profile minimal --no-self-update --component miri 2>&1 | tail -5 || true',
         '  __NIGHTLY_TC="nightly"',
         '  echo "MIRI_NIGHTLY_TC=$__NIGHTLY_TC (fallback)"',
-        '  # Regenerate the lockfile with the new toolchain so it picks',
-        '  # a resolution that THIS cargo can read all the way through.',
         '  rm -f Cargo.lock',
         '  cargo +$__NIGHTLY_TC generate-lockfile 2>&1 | tail -10 || true',
-        # Need to rebuild miri_invocation/build_check strings in bash
-        # since they were baked at codegen time with the original
-        # $__NIGHTLY_TC value. The rewrites above used the *literal*
-        # string "+$__NIGHTLY_TC" so re-expansion picks up the new
-        # value automatically — sanity check that's still true:
         f'  echo "[miri] retry build check with $__NIGHTLY_TC"',
         f'  if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_build_check} 2>&1 | tee "$__MIRI_BUILD_LOG"; then',
         '    __MIRI_BUILD_OK=1',
         '  fi',
         'fi',
+        # Actual miri run, captured to a log so we can count parsed
+        # outcomes before deciding whether to invoke cargo-careful.
         'if [ "$__MIRI_BUILD_OK" = "1" ]; then',
         '  echo "[miri] build ok; running tests"',
         # `|| true` because timeout exits 124 on kill and miri exits non-
         # zero on any UB hit; either way the eval script needs to continue
         # so our END_MIRI_OUTPUT marker closes the block.
-        f'  timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_invocation} 2>&1 || true',
+        f'  timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_invocation} 2>&1 | tee "$__MIRI_RUN_LOG" || true',
         'else',
         '  echo "[miri] build failed or timed out; skipping test run"',
+        '  : > "$__MIRI_RUN_LOG"',
         'fi',
-        'rm -f "$__MIRI_BUILD_LOG"',
+        # (2) cargo-careful run-time fallback. Trigger when miri produced
+        # fewer than 2 libtest outcome lines — strong signal that miri
+        # aborted partway through on an unsupported operation (FFI,
+        # extern static, etc.) and downstream tests never executed.
+        # Threshold is 2 (not 1) because miri usually emits at least
+        # one "test foo ... error: ..." before dying, so 0-1 outcomes
+        # = "miri aborted early"; 2+ = "miri got somewhere meaningful".
+        '__MIRI_OUTCOMES=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])" "$__MIRI_RUN_LOG" 2>/dev/null || echo 0)',
+        'echo "MIRI_OUTCOME_COUNT=$__MIRI_OUTCOMES"',
+        'if [ "${__MIRI_OUTCOMES:-0}" -lt 2 ]; then',
+        '  echo "[miri] only $__MIRI_OUTCOMES outcome(s) parsed; falling back to cargo-careful for the same test scope"',
+        '  echo "CAREFUL_FALLBACK=true"',
+        # Install cargo-careful if not present. `cargo install` is
+        # idempotent (no-op when already at the required version) and
+        # writes to ~/.cargo/bin which is on PATH inside the env image.
+        # First install can take ~1-2 min; ideally we\'d pre-bake it in
+        # the env image (TODO).
+        '  if ! command -v cargo-careful >/dev/null 2>&1; then',
+        '    echo "[careful] installing cargo-careful"',
+        '    cargo install cargo-careful --quiet 2>&1 | tail -10 || true',
+        '  fi',
+        # cargo-careful needs the nightly toolchain it\'s asked to use
+        # to have rust-src present (it rebuilds stdlib). We already
+        # installed rust-src above as part of the miri sysroot prep.
+        '  rustup component add rust-src --toolchain "$__NIGHTLY_TC" 2>&1 | tail -3 || true',
+        f'  echo "[careful] running tests via cargo-careful (timeout=${{MIRI_TIMEOUT_SEC}}s)"',
+        f'  timeout "${{MIRI_TIMEOUT_SEC}}" {careful_invocation} 2>&1 || true',
+        'fi',
+        'rm -f "$__MIRI_BUILD_LOG" "$__MIRI_RUN_LOG"',
     ]
 
 
