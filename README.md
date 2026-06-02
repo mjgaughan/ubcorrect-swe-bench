@@ -79,3 +79,11 @@ tools/run_ub_pipeline.sh \
     --predictions model_under_test_preds.jsonl \
     --judge llm \
 ```
+
+## Reproduction Steps 
+
+1. Download relevant data. 
+
+2. Set up Conda environment 
+
+3. Run Execution command. 
