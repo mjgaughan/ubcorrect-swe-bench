@@ -76,6 +76,9 @@ docs = [
     "mkdocs-include-markdown-plugin",
 ]
 
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
 [tool.setuptools]
 include-package-data = true
 

@@ -40,7 +40,8 @@ The whole-run mode emits a JSON of the form:
       "both_failed": [...],
       "missing_in_gold":  [...],
       "missing_in_patch": [...],
-      "judge": {"unsafe": bool, "panic": bool, "miri_flags": str},
+      "judge": {"judge_type": "naive"|"llm", "unsafe": bool,
+                "panic": bool, "miri_flags": str},
       "patch_fails_correctness": bool,   # |regressed| > 0
     },
     ...
@@ -82,9 +83,37 @@ def _miri_status(inner: dict) -> dict[str, str]:
     return ub.get("miri_tests_status") or {}
 
 
+def _careful_fallback(inner: dict) -> bool:
+    return bool((inner.get("ub_testing") or {}).get("judge", {}).get("careful_fallback"))
+
+
 def diff(gold_report: dict, patch_report: dict) -> dict[str, Any]:
     g_inner = _extract(gold_report)
     p_inner = _extract(patch_report)
+
+    judge = (g_inner.get("ub_testing") or {}).get("judge") or {}
+
+    # If one side ran cargo-careful and the other ran MIRI, the outputs are
+    # not comparable (different tools, different failure semantics). Rather
+    # than producing a misleading diff, surface this as tool_mismatch and
+    # skip bucketing. Downstream consumers should discard or re-evaluate
+    # these instances.
+    g_careful = _careful_fallback(g_inner)
+    p_careful = _careful_fallback(p_inner)
+    if g_careful != p_careful:
+        return {
+            "tool_mismatch": True,
+            "gold_careful_fallback": g_careful,
+            "patch_careful_fallback": p_careful,
+            "regressed": [],
+            "preserved": [],
+            "progressed": [],
+            "both_failed": [],
+            "missing_in_gold": [],
+            "missing_in_patch": [],
+            "judge": judge,
+            "patch_fails_correctness": False,
+        }
 
     g_status = _miri_status(g_inner)
     p_status = _miri_status(p_inner)
@@ -114,9 +143,8 @@ def diff(gold_report: dict, patch_report: dict) -> dict[str, Any]:
         else:
             both_failed.append(t)
 
-    judge = (g_inner.get("ub_testing") or {}).get("judge") or {}
-
     return {
+        "tool_mismatch": False,
         "regressed": regressed,
         "preserved": preserved,
         "progressed": progressed,

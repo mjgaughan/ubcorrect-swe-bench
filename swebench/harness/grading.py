@@ -40,13 +40,15 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
     --ub_testing). Otherwise returns:
 
         {
-          "judge": {"unsafe": bool, "panic": bool, "miri_flags": str},
+          "judge": {
+            "judge_type": "naive" | "llm",
+            "unsafe": bool,            # naive path only; False on llm
+            "panic":  bool,            # naive path only; False on llm
+            "miri_flags": str,
+          },
           "miri_tests_status": {test_name: TestStatus.value, ...},
           "miri_invocation_succeeded": bool,
         }
-
-    `miri_tests_status` is parsed with the same per-repo cargo parser
-    used for regular tests; Miri's libtest output is byte-compatible.
     """
     try:
         with open(log_fp) as f:
@@ -58,25 +60,59 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
 
     miri_section = content.split(START_MIRI_OUTPUT, 1)[1].split(END_MIRI_OUTPUT, 1)[0]
 
-    judge = {"unsafe": False, "panic": False, "miri_flags": ""}
+    judge: dict = {
+        "judge_type": "naive",
+        "unsafe": False,
+        "panic": False,
+        "miri_flags": "",
+        "careful_fallback": False,
+        "careful_rustflags": "",
+    }
+    miri_invocation_succeeded: bool | None = None  # None = marker absent (old log)
     for line in miri_section.splitlines():
         s = line.strip()
-        if s.startswith(f"{DOC_JUDGE_UNSAFE_KEY}="):
+        if s.startswith("LLM_JUDGE_ACTIVE="):
+            if s.split("=", 1)[1].strip().lower() == "true":
+                judge["judge_type"] = "llm"
+        elif s.startswith(f"{DOC_JUDGE_UNSAFE_KEY}="):
             judge["unsafe"] = s.split("=", 1)[1].strip().lower() == "true"
         elif s.startswith(f"{DOC_JUDGE_PANIC_KEY}="):
             judge["panic"] = s.split("=", 1)[1].strip().lower() == "true"
         elif s.startswith("MIRI_FLAGS_RESOLVED="):
-            judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"')
+            judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"').strip("'")
+        elif s.startswith("CAREFUL_FALLBACK="):
+            if s.split("=", 1)[1].strip().lower() == "true":
+                judge["careful_fallback"] = True
+        elif s.startswith("CAREFUL_RUSTFLAGS="):
+            val = s.split("=", 1)[1].strip()
+            judge["careful_rustflags"] = "" if val == "(none)" else val
+        elif s.startswith("MIRI_INVOCATION_SUCCEEDED="):
+            miri_invocation_succeeded = s.split("=", 1)[1].strip().lower() == "true"
 
     parser = MAP_REPO_TO_PARSER.get(test_spec.repo)
     miri_status = parser(miri_section, test_spec) if parser else {}
 
-    invocation_succeeded = "test result:" in miri_section
+    if judge["careful_fallback"] and "CAREFUL_FALLBACK=true" in miri_section:
+        careful_section = miri_section.split("CAREFUL_FALLBACK=true", 1)[1]
+        careful_status = parser(careful_section, test_spec) if parser else {}
+        # Keep a test's status from the combined parse only if careful confirmed
+        # it (either pass or fail). Miri-only FAILEDs (aborts) are discarded.
+        miri_status = {
+            test: status
+            for test, status in miri_status.items()
+            if test in careful_status or status != TestStatus.FAILED.value
+        }
+        # Careful results take precedence for any test it covered.
+        miri_status.update(careful_status)
+
+    # Prefer the explicit marker emitted by the eval script. 
+    if miri_invocation_succeeded is None:
+        miri_invocation_succeeded = bool(miri_status)
 
     return {
         "judge": judge,
         "miri_tests_status": miri_status,
-        "miri_invocation_succeeded": invocation_succeeded,
+        "miri_invocation_succeeded": miri_invocation_succeeded,
     }
 
 

@@ -242,12 +242,6 @@ def get_hunk_stats(pre_start, pre_len, post_start, post_len, hunk, total_delta):
 
 
 def extract_minimal_patch(model_patch):
-    """
-    Wrapper function that takes hunk and
-    * Removes trailing non +/- lines and trailing whitespace per line per hunk
-    * Recalculates hunk start/end position and diff delta
-    * Returns new patch
-    """
     model_patch = model_patch.lstrip("\n")
     new_patch = ""
     for patch in PATCH_PATTERN.findall(model_patch):
@@ -349,9 +343,6 @@ def get_modified_files(patch: str) -> list[str]:
 
 
 def get_new_files(patch: str) -> list[str]:
-    """
-    Get the list of new files in a patch (source is /dev/null).
-    """
     new_files = []
     for file in PatchSet(patch):
         if file.source_file == "/dev/null":
@@ -363,16 +354,10 @@ def get_new_files(patch: str) -> list[str]:
 
 
 def ansi_escape(text: str) -> str:
-    """
-    Remove ANSI escape sequences from text
-    """
     return re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])").sub("", text)
 
 
 def load_cached_environment_yml(instance_id: str) -> str:
-    """
-    Load environment.yml from cache
-    """
     try:
         repo, number = instance_id.rsplit("-", 1)
     except ValueError:

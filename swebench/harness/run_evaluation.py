@@ -319,6 +319,7 @@ def run_instances(
     rewrite_reports: bool = False,
     benchmark: str | None = None,
     ub_testing : bool = False,
+    ub_judge_artifacts_dir: str | None = None,
 ):
     """
     Run all instances for the given predictions in parallel.
@@ -332,6 +333,10 @@ def run_instances(
         max_workers (int): Maximum number of workers
         run_id (str): Run ID
         timeout (int): Timeout for running tests
+        ub_judge_artifacts_dir (str | None): If set, per-instance
+            JudgeResult JSONs at <dir>/<instance_id>.json are loaded
+            and their pinned MIRI command/flags get baked into the
+            instance image. Used for the LLM-judge variant of ub_testing.
     """
     client = docker.from_env()
     test_specs = list(
@@ -343,6 +348,7 @@ def run_instances(
                 env_image_tag=env_image_tag,
                 benchmark=benchmark,
                 ub_testing=ub_testing,
+                ub_judge_artifacts_dir=ub_judge_artifacts_dir,
             ),
             instances,
         )
@@ -523,6 +529,9 @@ def main(
     modal: bool,
     ub_testing: bool,
     ub_baseline_run_id: str | None = None,
+    ub_judge: str = "naive",
+    ub_judge_artifacts_dir: str | None = None,
+    ub_judge_model: str | None = None,
     instance_image_tag: str = "latest",
     env_image_tag: str = "latest",
     report_dir: str = ".",
@@ -546,6 +555,25 @@ def main(
 
     if force_rebuild and namespace is not None:
         raise ValueError("Cannot force rebuild and use a namespace at the same time.")
+
+    # Validate UB-judge args up front so failure happens before image builds.
+    if ub_judge == "llm":
+        if not ub_testing:
+            raise ValueError(
+                "--ub_judge=llm requires --ub_testing=true (the LLM judge "
+                "only has an effect inside the ub_testing pipeline)."
+            )
+        if not ub_judge_artifacts_dir:
+            raise ValueError(
+                "--ub_judge=llm requires --ub_judge_artifacts_dir to be set. "
+                "Produce that directory with tools/run_ub_pipeline.sh's "
+                "LLM-judge pre-step before invoking the harness."
+            )
+        if not Path(ub_judge_artifacts_dir).is_dir():
+            raise ValueError(
+                f"--ub_judge_artifacts_dir does not exist or is not a "
+                f"directory: {ub_judge_artifacts_dir}"
+            )
 
     # load predictions as map of instance_id to prediction
     predictions = get_predictions_from_file(predictions_path, dataset_name, split)
@@ -604,6 +632,9 @@ def main(
             rewrite_reports=rewrite_reports,
             benchmark=_benchmark_from_dataset_name(dataset_name),
             ub_testing=ub_testing,
+            ub_judge_artifacts_dir=(
+                ub_judge_artifacts_dir if ub_judge == "llm" else None
+            ),
         )
 
     # clean images + make final report
@@ -723,10 +754,34 @@ if __name__ == "__main__":
         type=str,
         default=None,
         help=(
-            "Gold run_id to diff against for ub_testing. When set, the final "
-            "report includes per-instance regressed/preserved/progressed/"
-            "both_failed Miri-test buckets computed against the gold "
-            "patch's report.json files under logs/run_evaluation/<this id>/gold/."
+            "Gold run_id to diff against for ub_testing."
+        ),
+    )
+    parser.add_argument(
+        "--ub_judge",
+        type=str,
+        choices=["naive", "llm"],
+        default="naive",
+        help=(
+            "Which judge selects the MIRI flag set / command. 'naive' is the "
+            "in-container substring scan over *.md files (default; cheap, "
+            "no API). 'llm' uses an API call to a remote LLM."
+        ),
+    )
+    parser.add_argument(
+        "--ub_judge_artifacts_dir",
+        type=str,
+        default=None,
+        help=(
+            "Path to a directory containing per-instance JudgeResult JSONs "
+        ),
+    )
+    parser.add_argument(
+        "--ub_judge_model",
+        type=str,
+        default=None,
+        help=(
+            "litellm model string used when invoking the LLM judge"
         ),
     )
 

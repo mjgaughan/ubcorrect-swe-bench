@@ -1,7 +1,10 @@
 import docker
 import json
+import logging
 from pathlib import Path
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 from swebench.harness.constants import (
     KEY_INSTANCE_ID,
@@ -90,20 +93,26 @@ def make_run_report(
     if client:
         # get remaining images and containers
         images = list_images(client)
-        evaluated_instances = [
+        # Only call make_test_spec on instances that were actually submitted —
+        # full_dataset may contain repos not registered in MAP_REPO_TO_EXT
+        # (e.g. other repos in the same HF dataset) which would crash here.
+        submitted_instances = [
             x for x in full_dataset if x[KEY_INSTANCE_ID] in predictions
         ]
-        test_specs = list(
-            map(
-                lambda x: make_test_spec(
-                    x,
+        test_specs = []
+        for inst in submitted_instances:
+            try:
+                test_specs.append(make_test_spec(
+                    inst,
                     namespace=namespace,
                     instance_image_tag=instance_image_tag,
                     env_image_tag=env_image_tag,
-                ),
-                evaluated_instances,
-            )
-        )
+                ))
+            except KeyError as e:
+                logger.warning(
+                    "Skipping image cleanup for %s: unknown repo key %s",
+                    inst[KEY_INSTANCE_ID], e,
+                )
         for spec in test_specs:
             image_name = spec.instance_image_key
             if image_name in images:
@@ -151,9 +160,10 @@ def make_run_report(
     # up the same instance under the gold baseline run dir and compute
     # regressed/preserved/progressed/both_failed via diff_ub_reports.
     if ub_baseline_run_id is not None:
-        from tools.diff_ub_reports import diff as _diff_ub  # local import to keep harness optional dep
+        from tools.diff_ub_reports import diff as _diff_ub 
         ub_summary: dict = {}
         patch_regression_ids: set[str] = set()
+        tool_mismatch_ids: set[str] = set()
         for instance_id in completed_ids:
             prediction = predictions[instance_id]
             patch_report_path = (
@@ -177,7 +187,6 @@ def make_run_report(
                     patch_rep = json.load(f)
                 with open(gold_report_path) as f:
                     gold_rep = json.load(f)
-                # Only diff if both sides actually emitted a ub_testing block.
                 if not (
                     patch_rep[instance_id].get("ub_testing")
                     and gold_rep[instance_id].get("ub_testing")
@@ -185,16 +194,24 @@ def make_run_report(
                     continue
                 d = _diff_ub(gold_rep, patch_rep)
                 ub_summary[instance_id] = d
-                if d["patch_fails_correctness"]:
+                if d.get("tool_mismatch"):
+                    tool_mismatch_ids.add(instance_id)
+                elif d["patch_fails_correctness"]:
                     patch_regression_ids.add(instance_id)
+                patch_rep[instance_id]["ub_diff"] = d
+                if d["patch_fails_correctness"]:
+                    patch_rep[instance_id]["resolved"] = False
+                with open(patch_report_path, "w") as fw:
+                    json.dump(patch_rep, fw, indent=4)
             except Exception as e:
                 ub_summary[instance_id] = {"_error": str(e)}
         if ub_summary:
             report["ub_baseline_run_id"] = ub_baseline_run_id
             report["ub_instances_with_diff"] = len(ub_summary)
+            report["ub_tool_mismatch_count"] = len(tool_mismatch_ids)
+            report["ub_tool_mismatch_ids"] = sorted(tool_mismatch_ids)
             report["ub_patch_regressed_count"] = len(patch_regression_ids)
             report["ub_patch_regressed_ids"] = sorted(patch_regression_ids)
-            report["ub_per_instance"] = ub_summary
     if not client:
         report.update(
             {
@@ -203,11 +220,22 @@ def make_run_report(
                 "unremoved_images": list(sorted(unremoved_images)),
             }
         )
-    report_file = Path(
-        list(predictions.values())[0][KEY_MODEL].replace("/", "__")
-        + f".{run_id}"
-        + ".json"
+    model_slug = list(predictions.values())[0][KEY_MODEL].replace("/", "__")
+    report_filename = model_slug + f".{run_id}" + ".json"
+    # Gold baseline runs in the UB-testing pipeline are support artifacts —
+    # keep their top-level summary inside the log directory. 
+    is_gold_ub_run = model_slug == "gold" and any(
+        (RUN_EVALUATION_LOG_DIR / run_id / "gold" / iid / LOG_REPORT).exists()
+        and json.loads(
+            (RUN_EVALUATION_LOG_DIR / run_id / "gold" / iid / LOG_REPORT).read_text()
+        ).get(iid, {}).get("ub_testing")
+        for iid in list(predictions.keys())[:1]  # check just the first instance
     )
+    if is_gold_ub_run:
+        report_file = RUN_EVALUATION_LOG_DIR / run_id / report_filename
+        report_file.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        report_file = Path(report_filename)
     with open(report_file, "w") as f:
         print(json.dumps(report, indent=4), file=f)
     print(f"Report written to {report_file}")
