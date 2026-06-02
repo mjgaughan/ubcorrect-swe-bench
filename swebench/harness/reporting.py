@@ -199,6 +199,14 @@ def make_run_report(
                     tool_mismatch_ids.add(instance_id)
                 elif d["patch_fails_correctness"]:
                     patch_regression_ids.add(instance_id)
+                # Write the full ub diff detail back into the per-instance
+                # report.json so it's visible without the top-level summary.
+                # Also demote resolved→False when patch_fails_correctness.
+                patch_rep[instance_id]["ub_diff"] = d
+                if d["patch_fails_correctness"]:
+                    patch_rep[instance_id]["resolved"] = False
+                with open(patch_report_path, "w") as fw:
+                    json.dump(patch_rep, fw, indent=4)
             except Exception as e:
                 ub_summary[instance_id] = {"_error": str(e)}
         if ub_summary:
@@ -208,7 +216,8 @@ def make_run_report(
             report["ub_tool_mismatch_ids"] = sorted(tool_mismatch_ids)
             report["ub_patch_regressed_count"] = len(patch_regression_ids)
             report["ub_patch_regressed_ids"] = sorted(patch_regression_ids)
-            report["ub_per_instance"] = ub_summary
+            # Per-instance detail is written into each report.json directly;
+            # omit it from the top-level summary to keep it concise.
     if not client:
         report.update(
             {
@@ -217,11 +226,24 @@ def make_run_report(
                 "unremoved_images": list(sorted(unremoved_images)),
             }
         )
-    report_file = Path(
-        list(predictions.values())[0][KEY_MODEL].replace("/", "__")
-        + f".{run_id}"
-        + ".json"
+    model_slug = list(predictions.values())[0][KEY_MODEL].replace("/", "__")
+    report_filename = model_slug + f".{run_id}" + ".json"
+    # Gold baseline runs in the UB-testing pipeline are support artifacts —
+    # keep their top-level summary inside the log directory so only the patch
+    # run report appears at the repo root. Detect "gold UB run" by checking
+    # whether this is a gold run where any instance emitted a ub_testing block.
+    is_gold_ub_run = model_slug == "gold" and any(
+        (RUN_EVALUATION_LOG_DIR / run_id / "gold" / iid / LOG_REPORT).exists()
+        and json.loads(
+            (RUN_EVALUATION_LOG_DIR / run_id / "gold" / iid / LOG_REPORT).read_text()
+        ).get(iid, {}).get("ub_testing")
+        for iid in list(predictions.keys())[:1]  # check just the first instance
     )
+    if is_gold_ub_run:
+        report_file = RUN_EVALUATION_LOG_DIR / run_id / report_filename
+        report_file.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        report_file = Path(report_filename)
     with open(report_file, "w") as f:
         print(json.dumps(report, indent=4), file=f)
     print(f"Report written to {report_file}")
