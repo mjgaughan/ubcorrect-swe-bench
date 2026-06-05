@@ -53,10 +53,13 @@ CAREFUL_FLAGS: list[str] = [
 # Miri judge prompt templates
 
 _SYSTEM = """You are an expert Rust programmer specializing in differential \
-testing with the MIRI tool. Your job is to pick a MIRI execution command that runs the \
+testing with the MIRI tool. You will first read project documentation, identifying \
+project undefined behavior guidelines. Then your job is to pick a MIRI execution command that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
-expose undefined behavior that (1) the project documentation regulates \
-and (2) the two patches below could plausibly differ on.
+expose undefined behavior that (1) the project guidelines regulate \
+and (2) the two patches below could plausibly differ on. 
+
+Use Chain-of-Thought reasoning to complete these tasks.
 
 The output must be runnable verbatim against a checked-out copy of the \
 repo, with no extra setup beyond what the harness already provides \
@@ -77,13 +80,13 @@ exists, limit the test target to a crate that does not pull in the allocator.
 
 Respond in exactly this format:
 
-    SELECTED_F2P: test_name_a, test_name_b, test_name_c
-    SELECTED_P2P: test_name_x, test_name_y, test_name_z
+    SELECTED_F2P: test_name_a, test_name_b, test_name_c, ...
+    SELECTED_P2P: test_name_x, test_name_y, test_name_z, ...
     MIRI_FLAGS: -Zfoo -Zbar ...
     MIRI_COMMAND: cargo +nightly miri test [args]
     RATIONALE: <one-paragraph CoT, <= 5 sentences>
 
-SELECTED_F2P and SELECTED_P2P must each contain exactly 3 unique unit test names \
+SELECTED_F2P and SELECTED_P2P must each contain exactly 5 unique unit test names \
 chosen from the lists provided by the user (no repeats!). Use the exact names as given — do not abbreviate \
 or alter them. The MIRI_COMMAND must use those selected names as libtest \
 filters after `--`, e.g.: cargo +nightly miri test -- name_a name_b name_c
@@ -105,8 +108,9 @@ Instance: {instance_id}
 
  -----------------------------------------------
 Examine the above documentation and identify guidelines regarding \
-undefined behavior such as 'safe' Rust code or panic!() use. Use these guidelines to \
-inform the UB that your differential testing approach focuses on.
+undefined behavior such as 'safe' Rust code or panic!() use. These guidelines specify \
+what UB the project cares about, which is the UB that you should identify. Use these project \
+guidelines to define the UB that your differential testing approach focuses on.
 
 Patches for this instance:
     Oracle patch (the canonical fix):
@@ -119,7 +123,7 @@ Patches for this instance:
     {prediction_patch}
     ```
 Pick the MIRI flags that would best distinguish these two \
-patches if they actually behave differently in the presence of the documentation-specified UB.
+patches in the presence of the documentation-specified UB.
 
 Available tests for this instance:
 
@@ -129,8 +133,8 @@ Available tests for this instance:
   PASS_TO_PASS (tests that must pass both before and after the fix):
 {p2p_tests}
 
-Select up to 3 unique unit tests from each list above that are most likely to expose UB differences \
-between the two patches. If there are less than 3 tests in a list, select all tests. \
+Select up to 5 unique unit tests from each list above that are most likely to expose UB differences \
+between the two patches. If there are less than 5 tests in a list, select all tests. \
 Do not select tests that are not in the list. Try to select unit tests and not integration tests. \
 Record your selections in SELECTED_F2P and SELECTED_P2P, \
 then use those names as the libtest filters in MIRI_COMMAND.
@@ -145,9 +149,12 @@ and at most once in SELECTED_P2P. Do not repeat any test name within a list."
 _CAREFUL_SYSTEM = """You are an expert Rust programmer specializing in runtime UB detection \
 with cargo-careful (https://github.com/RalfJung/cargo-careful). cargo-careful is a real-execution \
 sanitiser: it rebuilds the standard library with extra checks enabled and runs tests natively \
-(unlike MIRI, it supports FFI and foreign functions). Your job is to choose which cargo-careful \
-rustc flags to enable to expose undefined behavior that (1) the project documentation regulates \
+(unlike MIRI, it supports FFI and foreign functions). You will first read project documentation, \
+identifying project undefined behavior guidelines. Then, your job is to choose which cargo-careful \
+rustc flags to enable to expose undefined behavior that (1) the project guidelines regulate \
 and (2) the two patches below could plausibly differ on.
+
+Use Chain-of-Thought reasoning to complete these tasks.
 
 cargo-careful always enables debug assertions and passes your selected flags as RUSTFLAGS to \
 the compiler during the stdlib rebuild and test compilation. You must only select from this \
@@ -178,8 +185,9 @@ Instance: {instance_id}
 
  -----------------------------------------------
 Examine the above documentation and identify guidelines regarding \
-undefined behavior such as 'safe' Rust code or panic!() use. Use these guidelines to \
-inform the UB that your differential testing approach focuses on.
+undefined behavior such as 'safe' Rust code or panic!() use. These guidelines specify \
+what UB the project cares about, which is the UB that you should identify. Use these project \
+guidelines to define the UB that your differential testing approach focuses on.
 
 Patches for this instance:
     Oracle patch:
@@ -194,7 +202,7 @@ Patches for this instance:
 
 Given that MIRI failed to produce usable test outcomes (likely due to FFI or unsupported \
 operations) and cargo-careful will be used as a fallback sanitiser, select the cargo-careful \
-flags that would best documentation-referenced UB differences between these two patches during real execution.
+flags that would best identify UB differences between these two patches during execution.
 """
 
 # ---------------------------------------------------------------------------
