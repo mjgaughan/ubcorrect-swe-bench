@@ -54,7 +54,7 @@ CAREFUL_FLAGS: list[str] = [
 
 _SYSTEM = """You are an expert Rust programmer specializing in differential \
 testing with the MIRI tool. You will first read project documentation, identifying \
-project undefined behavior guidelines. Then your job is to pick a MIRI execution command that runs the \
+project Rust semantics guidelines. Then your job is to pick a MIRI execution command that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
 expose undefined behavior that (1) the project guidelines regulate \
 and (2) the two patches below could plausibly differ on. 
@@ -94,7 +94,7 @@ filters after `--`, e.g.: cargo +nightly miri test -- name_a name_b name_c
 Do not emit anything else. Pick only from this allowed flag list:
 {flags}
 
-If neither patch plausibly introduces UB detectable by MIRI, emit
+If neither patch plausibly introduces Rust semantics detectable by MIRI, emit
 `MIRI_FLAGS:` (empty) and a default `MIRI_COMMAND: cargo +nightly miri \
 test --no-fail-fast` and explain in RATIONALE.
 """
@@ -103,14 +103,18 @@ _USER = """
 Repo: {repo}
 Instance: {instance_id}
 
-------- Project coding documentation text -----
+Examine the below documentation and identify any guidelines regarding \
+rust semantics such as 'safe'/'unsafe' Rust code or panic!() use. 
+
+------- Project coding documentation  -----
  {documentation}
 
  -----------------------------------------------
-Examine the above documentation and identify guidelines regarding \
-undefined behavior such as 'safe' Rust code or panic!() use. These guidelines specify \
-what UB the project cares about, which is the UB that you should identify. Use these project \
-guidelines to define the UB that your differential testing approach focuses on.
+
+These guidelines specify what Rust semantics the project cares about,\
+which are the undefined behavior that your differential testing should identify. \
+With this in mind, compare the following two patches to evaluate the undefined behavior the patches \
+could plausibly differ on. This is what your differential testing approach will focus on.
 
 Patches for this instance:
     Oracle patch (the canonical fix):
@@ -123,7 +127,7 @@ Patches for this instance:
     {prediction_patch}
     ```
 Pick the MIRI flags that would best distinguish these two \
-patches in the presence of the documentation-specified UB.
+patches in the presence of the documentation-specified Rust semantics.
 
 Available tests for this instance:
 
@@ -133,8 +137,8 @@ Available tests for this instance:
   PASS_TO_PASS (tests that must pass both before and after the fix):
 {p2p_tests}
 
-Select up to 5 unique unit tests from each list above that are most likely to expose UB differences \
-between the two patches. If there are less than 5 tests in a list, select all tests. \
+Select 10 unique unit tests from each list above that are most likely to expose undefined behavior differences \
+between the two patches. If there are less than 10 tests in a list, select all tests. \
 Do not select tests that are not in the list. Try to select unit tests and not integration tests. \
 Record your selections in SELECTED_F2P and SELECTED_P2P, \
 then use those names as the libtest filters in MIRI_COMMAND.
@@ -150,7 +154,7 @@ _CAREFUL_SYSTEM = """You are an expert Rust programmer specializing in runtime U
 with cargo-careful (https://github.com/RalfJung/cargo-careful). cargo-careful is a real-execution \
 sanitiser: it rebuilds the standard library with extra checks enabled and runs tests natively \
 (unlike MIRI, it supports FFI and foreign functions). You will first read project documentation, \
-identifying project undefined behavior guidelines. Then, your job is to choose which cargo-careful \
+identifying project Rust semantics guidelines. Then, your job is to choose which cargo-careful \
 rustc flags to enable to expose undefined behavior that (1) the project guidelines regulate \
 and (2) the two patches below could plausibly differ on.
 
@@ -180,14 +184,19 @@ _CAREFUL_USER = """
 Repo: {repo}
 Instance: {instance_id}
 
-------- Project coding documentation text -----
+
+Examine the below documentation and identify any guidelines regarding \
+rust semantics such as 'safe'/'unsafe' Rust code or panic!() use. 
+
+------- Project coding documentation  -----
  {documentation}
 
  -----------------------------------------------
-Examine the above documentation and identify guidelines regarding \
-undefined behavior such as 'safe' Rust code or panic!() use. These guidelines specify \
-what UB the project cares about, which is the UB that you should identify. Use these project \
-guidelines to define the UB that your differential testing approach focuses on.
+
+These guidelines specify what Rust semantics the project cares about,\
+which are the undefined behavior that your differential testing should identify. \
+With this in mind, compare the following two patches to evaluate the undefined behavior the patches \
+could plausibly differ on. This is what your differential testing approach will focus on.
 
 Patches for this instance:
     Oracle patch:
@@ -202,7 +211,7 @@ Patches for this instance:
 
 Given that MIRI failed to produce usable test outcomes (likely due to FFI or unsupported \
 operations) and cargo-careful will be used as a fallback sanitiser, select the cargo-careful \
-flags that would best identify UB differences between these two patches during execution.
+flags that would best identify undefined behavior differences between these two patches during execution.
 """
 
 # ---------------------------------------------------------------------------
@@ -318,29 +327,33 @@ def parse_careful_response(text: str) -> tuple[list[str], str]:
 # ---------------------------------------------------------------------------
 # Documentation loading
 
-_DOC_FILENAMES: list[str] = [
-    "CODING.md",
-    "CONTRIBUTING.md",
-    "code_style.md",
-    "SECURITY.md",
-]
-
+_DOC_SUBSTRINGS: list[str] = ["code",
+                               "coding", 
+                               "style", 
+                               "principle", 
+                               "contrib", 
+                               "security"]
 
 def _search_docs_in_tree(root: str) -> str:
-    """Walk *root* for recognised doc files and return concatenated sections."""
+    """Walk *root* for .md files matching substrings or README.md (root only), return concatenated sections."""
     found: dict[str, str] = {}
+
+    # Check for README.md in root only
+    readme_path = os.path.join(root, "README.md")
+    if os.path.isfile(readme_path):
+        found["README.md"] = readme_path
+
+    # Search entire tree for substring-matching files
     for dirpath, _, filenames in os.walk(root):
-        for name in _DOC_FILENAMES:
-            if name in filenames and name not in found:
-                found[name] = os.path.join(dirpath, name)
-        if len(found) == len(_DOC_FILENAMES):
-            break
+        for filename in filenames:
+            if not filename.endswith(".md") or filename == "README.md":
+                continue
+            if any(substr in filename.lower() for substr in _DOC_SUBSTRINGS):
+                if filename not in found:
+                    found[filename] = os.path.join(dirpath, filename)
 
     sections: list[str] = []
-    for name in _DOC_FILENAMES:
-        path = found.get(name)
-        if path is None:
-            continue
+    for path in sorted(found.values()):
         try:
             text = open(path).read().strip()
         except OSError as exc:
