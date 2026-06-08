@@ -732,7 +732,6 @@ SPECS_CLAP = {
 # Additional custom repos
 # ===========================================================================
 
-# Toolchain version from aptos-labs/aptos-core rust-toolchain.toml
 # TODO: huge storage burden on this repo
 SPECS_APTOS = {
     None: {
@@ -747,7 +746,6 @@ SPECS_APTOS = {
     }
 }
 
-# Toolchain version from unicode-org/icu4x rust-toolchain.toml
 # NOTE: This works for unicode-org__icu4x-6776 under QEMU, other icu4x instances may require different toolchain versions or additional install/test steps
 SPECS_ICU4X = {
     None: {
@@ -756,10 +754,7 @@ SPECS_ICU4X = {
     }
 }
 
-# Generic None-fallback for rustbench repos without per-repo tuning.
-# 1.88 is needed because current transitive deps (time-macros 0.2.27 needs
-# edition2024 = rustc 1.85+; time 0.3.47 needs 1.88+) won't compile on older.
-# Skipping --locked because rustbench's Cargo.lock files are too old for 1.88.
+
 SPECS_RUSTBENCH_GENERIC = {
     None: {
         "docker_specs": {"rust_version": "1.88"},
@@ -768,42 +763,86 @@ SPECS_RUSTBENCH_GENERIC = {
     }
 }
 
-# async-graphql rustbench instances: avoid building the actix-web integration
-# crate, which can fail to compile due to missing ws feature on actix-http.
-# PR-1559's hand-tuned feature list (kept verbatim because it's known to
-# work for that PR — older PRs error with "package 'async-graphql' does
-# not contain this feature: altair" when these are forced).
+
+
 _ASYNC_GRAPHQL_PR1559_FEATURES = (
     "dynamic-schema,tempfile,graphiql,playground,altair,dataloader,"
     "apollo_persisted_queries,apollo_tracing,bson,chrono,chrono-duration,"
     "chrono-tz,iso8601,log,time,uuid,string_number,email-validator,"
     "password-strength-validator,url,tokio"
-    # NOTE: dataset has a P2P entry for the `extensions::tracing::Tracing`
-    # doctest at src/extensions/tracing.rs (line 24). That doctest exists
-    # only when `tracing` is enabled, but enabling `tracing` at PR-1559's
-    # base commit breaks compile — code is feature-gated on `tracing` but
-    # references the `tracing` crate via an alias (`tracinglib`) so cargo
-    # errors with `could not find tracing`. Leaving the feature off; the
-    # net effect is 1 benign P2P "failure" (the doctest never runs) which
-    # leaves the instance unresolved instead of resolved. To actually run
-    # this doctest we'd need to patch the alias or vendor the original
-    # Cargo.toml — both bigger asks than the lockfile fixture pattern.
 )
 
-# None fallback: just use default features. Across the 13 rust-sb
-# async-graphql versions (3.0/4.0/5.0/6.0/7.0) the per-PR feature set
-# diverges, so anything we hard-code beyond defaults will break some
-# subset. Defaults are stable across versions and let cargo pick what
-# the package supports at that commit.
-# Tried per-major rust_version downgrades for v1.x/4.x/5.x/6.x — that
-# made it worse: most modern async-graphql deps now require Cargo feature
-# `edition2024` (stabilized in rust 1.85), so anything <1.85 errors out
-# at dep resolution. v1.x/4.x/5.x/6.x async-graphql therefore can't be
-# reproduced cleanly without freezing the original-era ecosystem
-# (deeper than a one-liner spec change). Sticking with rust 1.88 +
-# --all-features as the None fallback; PR-1559 keeps its hand-tuned list.
 SPECS_ASYNC_GRAPHQL = {
-    #possibly need to update this for the PR574
+    "10": {
+        "docker_specs": {"rust_version": "1.42.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "170": {
+        "docker_specs": {"rust_version": "1.52.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1491": {
+        "docker_specs": {"rust_version": "1.76.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1524": {
+        "docker_specs": {"rust_version": "1.78.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1559": {
+        "docker_specs": {"rust_version": "1.79.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "562": {
+        "docker_specs": {"rust_version": "1.53.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "574": {
+        "docker_specs": {"rust_version": "1.53.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "584": {
+        "docker_specs": {"rust_version": "1.53.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "741": {
+        "docker_specs": {"rust_version": "1.57.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1043": {
+        "docker_specs": {"rust_version": "1.63.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1048": {
+        "docker_specs": {"rust_version": "1.63.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1099": {
+        "docker_specs": {"rust_version": "1.64.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1228": {
+        "docker_specs": {"rust_version": "1.67.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
+    "1346": {
+        "docker_specs": {"rust_version": "1.71.0"},
+        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
+        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+    },
     "1559": {
         "docker_specs": {"rust_version": "1.88"},
         "install": [
@@ -826,10 +865,6 @@ SPECS_ASYNC_GRAPHQL = {
     },
 }
 
-# uutils/coreutils-8478 (one of the three plus-plus rust instances we run).
-# coreutils is a cargo workspace; test the whole workspace so feature-gated
-# crates are exercised. rustc 1.85 covers the toolchain needed by current
-# stable coreutils (MSRV 1.81 as of 2024-11) plus edition2024 transitive deps.
 SPECS_COREUTILS_PLUS_PLUS = {
     "8478": {
         "docker_specs": {"rust_version": "1.85"},
@@ -840,16 +875,6 @@ SPECS_COREUTILS_PLUS_PLUS = {
 # ===========================================================================
 # Per-benchmark groupings
 # ===========================================================================
-#
-# Per-benchmark dicts map: repo -> {version_or_None: spec}. They are merged
-# into the flat MAP_REPO_VERSION_TO_SPECS_RUST below; when the same
-# (repo, version) appears in multiple benchmarks the later one wins.
-#
-# Originally everything was a single flat dict and we got "lucky" that no
-# two benchmarks ever used the same instance number for the same repo. The
-# split below makes that organization explicit and keeps overlapping-repo
-# instances from clobbering each other silently. Add new benchmarks by
-# defining a new dict here and including it in the _merge call.
 
 
 def _merge_benchmark_specs(*benchmark_dicts: dict[str, dict]) -> dict[str, dict]:
@@ -861,10 +886,6 @@ def _merge_benchmark_specs(*benchmark_dicts: dict[str, dict]) -> dict[str, dict]
     return merged
 
 
-# rscore-swe-bench: the original seven rust repos that this fork inherited
-# pull-number-keyed specs for. (Some of these PR numbers also happen to
-# appear in upstream multilingual / multi-swe-bench corpora; the per-repo
-# merge below handles disambiguation.)
 RSCORE_SWE_BENCH_SPECS: dict[str, dict] = {
     "burntsushi/ripgrep": SPECS_RIPGREP,
     "sharkdp/bat": SPECS_BAT,
@@ -875,21 +896,10 @@ RSCORE_SWE_BENCH_SPECS: dict[str, dict] = {
     "tokio-rs/axum": AXUM_SPECS,
 }
 
-# SWE-bench Multilingual: contributes the semver-keyed tokio specs (e.g.
-# "1.40", "1.41", ...). The nushell + coreutils multilingual instances
-# (PRs 13246/12950/12901/13831/13605 and 6377/6682/6690/6731/6575) live in
-# NUSHELL_SPECS / COREUTILS_SPECS above and are inherited via the rscore
-# dict — their PR-number keys never collide with other benchmarks.
 SWE_BENCH_MULTILINGUAL_SPECS: dict[str, dict] = {
     "tokio-rs/tokio": SPECS_TOKIO_MULTILINGUAL,
 }
 
-# Multi-SWE-Bench (ByteDance-Seed). The 14 rust instances we use are all
-# nushell PRs — those PR numbers are nushell-specific and don't overlap
-# with the multilingual nushell PRs above, so they live in NUSHELL_SPECS.
-# This dict is empty for now but exists so it's obvious where Multi-SB
-# additions go.
-MULTI_SWE_BENCH_SPECS: dict[str, dict] = {}
 
 # SWE-bench Plus-Plus (TuringEnterprises). The three rust instances we run.
 SWE_BENCH_PLUS_PLUS_SPECS: dict[str, dict] = {
@@ -898,18 +908,7 @@ SWE_BENCH_PLUS_PLUS_SPECS: dict[str, dict] = {
     "uutils/coreutils": SPECS_COREUTILS_PLUS_PLUS,   # 8478
 }
 
-# Rust-SWE-Bench (user2f86/rustbench). Covers the 38 selected instances
-# across tokio-rs/axum (19), async-graphql/async-graphql (14),
-# nushell/nushell (5) plus the 23 other rustbench repos that only need the
-# generic fallback for env-image build to work. Per-repo specs:
-#
-# * tokio-rs/axum: pull-number entries are inherited from AXUM_SPECS via
-#   the rscore dict; we add a None fallback so versions not pinned there
-#   (rust-sb's "0.6", "0.7", "1.0", etc.) fall back to the generic.
-# * async-graphql/async-graphql: 14 rust-sb instances, all generic.
-# * nushell/nushell: PR 10405 has hand-tuned entry in NUSHELL_SPECS;
-#   the other rust-sb PRs (10395, 11169, 13357) and PR 12901 fall back to
-#   the None entry of NUSHELL_SPECS.
+
 RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "serde-rs/serde": _adapt_rustsb_specs(rustsb_constants.SPECS_SERDE),
     "dtolnay/proc-macro2": _adapt_rustsb_specs(rustsb_constants.SPECS_PROC_MACRO2),
@@ -930,20 +929,10 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "denoland/deno": _adapt_rustsb_specs(rustsb_constants.SPECS_DENO),
 }
 RUST_SWE_BENCH_SPECS.update({
-    # Pull in AXUM_SPECS so the 2 rust-sb axum instances whose PR numbers
-    # match (682, 1934) get the hand-tuned specs via instance_suffix
-    # lookup. The remaining 17 axum instances need a None fallback that
-    # avoids `--workspace --all-targets`: axum's workspace contains
-    # examples like `rest-grpc-multiplex` that depend on `protoc` which
-    # isn't in the rust base image. Restrict to `-p axum` (lib + bins +
-    # tests of just the axum crate) so we don't pull example deps.
     "tokio-rs/axum": {
         **AXUM_SPECS,
         None: {
             "docker_specs": {"rust_version": "1.88"},
-            # --all-features pulls in optional dev-deps like `headers`
-            # that older axum versions only declare under feature gates
-            # (axum-529 v0.3 fails without it: "unresolved import `headers`").
             "install": ["cargo test -p axum --all-features --no-run --no-fail-fast"],
             "test_cmd": ["cargo test -p axum --all-features --no-fail-fast"],
         },
@@ -958,21 +947,16 @@ RUST_SWE_BENCH_SPECS.update({
 MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST: dict[str, dict[str, dict]] = {
     "rscore-swe-bench": RSCORE_SWE_BENCH_SPECS,
     "swe-bench-multilingual": SWE_BENCH_MULTILINGUAL_SPECS,
-    "multi-swe-bench": MULTI_SWE_BENCH_SPECS,
     "swe-bench-plus-plus": SWE_BENCH_PLUS_PLUS_SPECS,
     "rust-swe-bench": RUST_SWE_BENCH_SPECS,
 }
 
-# Aggregate mapping (the harness-facing flat dict). Built by merging the
-# per-benchmark dicts in chronological order: later benchmarks override
-# earlier ones if there's a (repo, version) collision.
+
 MAP_REPO_VERSION_TO_SPECS_RUST = _merge_benchmark_specs(
     RSCORE_SWE_BENCH_SPECS,
     SWE_BENCH_MULTILINGUAL_SPECS,
-    MULTI_SWE_BENCH_SPECS,
     SWE_BENCH_PLUS_PLUS_SPECS,
     RUST_SWE_BENCH_SPECS,
 )
 
-# Constants - Repository Specific Installation Instructions
 MAP_REPO_TO_INSTALL_RUST = {}
