@@ -77,6 +77,7 @@ def run_instance(
     run_id: str,
     timeout: int | None = None,
     rewrite_reports: bool = False,
+    extra_env: dict[str, str] | None = None,
 ) -> dict:
     """
     Run a single instance with the given prediction.
@@ -211,8 +212,12 @@ def run_instance(
         copy_to_container(container, eval_file, PurePosixPath("/eval.sh"))
 
         # Run eval script, write output to logs
+        eval_cmd = "/bin/bash /eval.sh"
+        if extra_env:
+            env_pairs = " ".join(f"{k}={v}" for k, v in extra_env.items())
+            eval_cmd = f"env {env_pairs} /bin/bash /eval.sh"
         test_output, timed_out, total_runtime = exec_run_with_timeout(
-            container, "/bin/bash /eval.sh", timeout
+            container, eval_cmd, timeout
         )
         test_output_path = log_dir / LOG_TEST_OUTPUT
         logger.info(f"Test runtime: {total_runtime:_.2f} seconds")
@@ -283,6 +288,103 @@ def run_instance(
             "completed": eval_completed,
             "resolved": report.get(instance_id, {}).get("resolved", False),
         }
+
+
+def _retry_tool_mismatches(
+    predictions: dict,
+    full_dataset: list,
+    run_id: str,
+    ub_baseline_run_id: str,
+    client: docker.DockerClient,
+    timeout: int,
+    namespace: str | None,
+    instance_image_tag: str,
+    env_image_tag: str,
+    benchmark: str | None,
+    ub_testing: bool,
+    ub_judge_artifacts_dir: str | None,
+) -> None:
+    """For instances where gold and generated used different UB-testing regimes,
+    re-run the miri side with SWEBENCH_FORCE_CAREFUL=1 so both sides are
+    comparable before the final diff.
+    """
+    from tools.diff_ub_reports import diff as _diff_ub
+
+    instance_by_id = {inst[KEY_INSTANCE_ID]: inst for inst in full_dataset}
+
+    retries: list[tuple[str, str]] = []  # (instance_id, "gold"|"patch")
+    for instance_id, pred in predictions.items():
+        model_slug = pred[KEY_MODEL].replace("/", "__")
+        patch_path = RUN_EVALUATION_LOG_DIR / run_id / model_slug / instance_id / LOG_REPORT
+        gold_path = RUN_EVALUATION_LOG_DIR / ub_baseline_run_id / "gold" / instance_id / LOG_REPORT
+        if not (patch_path.exists() and gold_path.exists()):
+            continue
+        try:
+            patch_rep = json.loads(patch_path.read_text())
+            gold_rep = json.loads(gold_path.read_text())
+        except Exception:
+            continue
+        if not (patch_rep[instance_id].get("ub_testing") and gold_rep[instance_id].get("ub_testing")):
+            continue
+        d = _diff_ub(gold_rep, patch_rep)
+        if not d.get("tool_mismatch"):
+            continue
+        side = "gold" if not d["gold_careful_fallback"] else "patch"
+        retries.append((instance_id, side))
+
+    if not retries:
+        return
+
+    print(
+        f"[ub_testing] {len(retries)} tool-mismatch instance(s); "
+        "re-running miri side with SWEBENCH_FORCE_CAREFUL=1 ..."
+    )
+
+    for instance_id, side in retries:
+        if instance_id not in instance_by_id:
+            print(f"[ub_testing] {instance_id}: not in dataset, skipping")
+            continue
+
+        instance = instance_by_id[instance_id]
+
+        if side == "gold":
+            retry_run_id = ub_baseline_run_id
+            gold_patch = instance.get("patch", "")
+            retry_pred = {KEY_INSTANCE_ID: instance_id, KEY_MODEL: "gold", KEY_PREDICTION: gold_patch}
+        else:
+            retry_run_id = run_id
+            retry_pred = predictions[instance_id]
+
+        # Delete the existing report so run_instance won't skip it.
+        model_slug = retry_pred[KEY_MODEL].replace("/", "__")
+        report_path = RUN_EVALUATION_LOG_DIR / retry_run_id / model_slug / instance_id / LOG_REPORT
+        report_path.unlink(missing_ok=True)
+
+        try:
+            test_spec = make_test_spec(
+                instance,
+                namespace=namespace,
+                instance_image_tag=instance_image_tag,
+                env_image_tag=env_image_tag,
+                benchmark=benchmark,
+                ub_testing=ub_testing,
+                ub_judge_artifacts_dir=ub_judge_artifacts_dir,
+            )
+        except Exception as e:
+            print(f"[ub_testing] {instance_id}: make_test_spec failed: {e}")
+            continue
+
+        print(f"[ub_testing] {instance_id}: re-running {side} side with cargo-careful")
+        run_instance(
+            test_spec,
+            retry_pred,
+            rm_image=False,
+            force_rebuild=False,
+            client=client,
+            run_id=retry_run_id,
+            timeout=timeout,
+            extra_env={"SWEBENCH_FORCE_CAREFUL": "1"},
+        )
 
 
 def _benchmark_from_dataset_name(dataset_name: str) -> str | None:
@@ -630,6 +732,27 @@ def main(
             instance_image_tag=instance_image_tag,
             env_image_tag=env_image_tag,
             rewrite_reports=rewrite_reports,
+            benchmark=_benchmark_from_dataset_name(dataset_name),
+            ub_testing=ub_testing,
+            ub_judge_artifacts_dir=(
+                ub_judge_artifacts_dir if ub_judge == "llm" else None
+            ),
+        )
+
+    # Before cleaning images, retry any instances where gold and generated
+    # used different UB-testing regimes (one miri, one cargo-careful) so
+    # both sides are comparable when make_run_report computes the final diff.
+    if ub_baseline_run_id and ub_testing:
+        _retry_tool_mismatches(
+            predictions=predictions,
+            full_dataset=full_dataset,
+            run_id=run_id,
+            ub_baseline_run_id=ub_baseline_run_id,
+            client=client,
+            timeout=timeout,
+            namespace=namespace,
+            instance_image_tag=instance_image_tag,
+            env_image_tag=env_image_tag,
             benchmark=_benchmark_from_dataset_name(dataset_name),
             ub_testing=ub_testing,
             ub_judge_artifacts_dir=(
