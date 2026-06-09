@@ -406,9 +406,15 @@ NUSHELL_SPECS = {
     },
     "13357": {
         "docker_specs": {"rust_version": "1.79"},
-        "install": ["cargo test -p nu-command -p nu-parser --no-run"],
+        "install": ["cargo test --no-run"],
         "build": ["cargo build"],
-        "test_cmd": ["cargo test -p nu-command -p nu-parser --no-fail-fast"],
+        "test_cmd": ["cargo test --no-fail-fast"],
+    },
+    "11169" : {
+        "docker_specs": {"rust_version": "1.74"},
+        "install": ["cargo test --no-run"],
+        "build": ["cargo build"],
+        "test_cmd": ["cargo test --no-fail-fast"],
     },
     None: {
         "docker_specs": {"rust_version": "1.79"},
@@ -480,6 +486,36 @@ AXUM_SPECS = {
         ],
         "test_cmd": [
             "RUSTFLAGS=-Awarnings cargo test --package axum --lib trailing -- with_trailing_slash_post without_trailing_slash_post"
+        ],
+    },
+    "412": {
+        "docker_specs": {"rust_version": "1.56"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-412.Cargo.lock"),
+        "install": [
+            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
+        ],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --no-fail-fast"
+        ],
+    },
+    "3059": {
+        "docker_specs": {"rust_version": "1.83"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-3059.Cargo.lock"),
+        "install": [
+            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
+        ],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --no-fail-fast"
+        ],
+    },
+    "1189": {
+        "docker_specs": {"rust_version": "1.62"},
+        "pre_install": _write_cargo_lock_script("tokio-rs__axum-1189.Cargo.lock"),
+        "install": [
+            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
+        ],
+        "test_cmd": [
+            "RUSTFLAGS=-Awarnings cargo test --package axum --no-fail-fast"
         ],
     },
 }
@@ -732,26 +768,18 @@ SPECS_CLAP = {
 # Additional custom repos
 # ===========================================================================
 
-# TODO: huge storage burden on this repo
 SPECS_APTOS = {
-    None: {
-        "docker_specs": {"rust_version": "1.93.1"},
-        "pre_install": [
-            # hidapi v1.5.0 (transitive dep) requires libudev at build time
-            "apt-get update && apt-get install -y libudev-dev",
-            #aptos requires some system libraries
-            "apt-get install -y libdw-dev clang libclang-dev llvm-dev",
-        ],
-        "test_cmd": ["cargo test --no-fail-fast --workspace"],
-    }
+    "16152": {'build': [], 
+           'test_cmd': 'ulimit -s unlimited && RUST_MIN_STACK=67108864 RUST_TEST_THREADS=1 cargo test -p move-compiler-v2 -p move-compiler-v2-transactional-tests --all-features -- --nocapture', 
+           'pre_install': ['apt-get update -y', 'apt-get install -y --no-install-recommends build-essential binutils lld clang cmake pkg-config libssl-dev libclang-dev protobuf-compiler curl'],
+            'docker_specs': {'rust_version': '1.86.0'}, 'log_parser_name': 'cargo', 'no_test_directives': True}
 }
 
 # NOTE: This works for unicode-org__icu4x-6776 under QEMU, other icu4x instances may require different toolchain versions or additional install/test steps
 SPECS_ICU4X = {
-    None: {
-        "docker_specs": {"rust_version": "1.95"},
-        "test_cmd": ["cargo test --no-fail-fast -p ixdtf"],
-    }
+    "6776": {'build': [], 'test_cmd': 'cargo test -p ixdtf -- --nocapture',
+            'pre_install': ['apt-get update -y', 'apt-get install -y clang'],
+            'docker_specs': {'rust_version': '1.85'}, 'log_parser_name': 'cargo', 'no_test_directives': True}
 }
 
 
@@ -866,10 +894,10 @@ SPECS_ASYNC_GRAPHQL = {
 }
 
 SPECS_COREUTILS_PLUS_PLUS = {
-    "8478": {
-        "docker_specs": {"rust_version": "1.85"},
-        "test_cmd": ["cargo test --workspace --no-fail-fast"],
-    },
+    "8478": {'build': ['cargo build --workspace --tests --exclude uu_chcon --exclude uu_runcon --locked'], 
+             'test_cmd': 'cargo test --workspace --exclude uu_chcon --exclude uu_runcon -- --nocapture --test-threads=1', 
+             'pre_install': ['cargo fetch --locked'], 'docker_specs': {'rust_version': '1.91.0'}, 
+             'log_parser_name': 'cargo', 'no_test_directives': True},
 }
 
 # ===========================================================================
