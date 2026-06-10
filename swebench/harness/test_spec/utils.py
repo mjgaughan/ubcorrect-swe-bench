@@ -475,21 +475,12 @@ def _insert_cargo_flag(cmd: str, flag: str) -> str:
     """Insert a flag *before* the `--` libtest separator. Anything after
     `--` goes to the test binary, not cargo."""
     if flag in cmd:
-        return cmd
+        cmd = cmd.replace(flag, "", 1)
     if " -- " in cmd:
         return cmd.replace(" -- ", f" {flag} -- ", 1)
     return cmd + " " + flag
 
 
-def _insert_libtest_flag(cmd: str, flag: str) -> str:
-    """Insert a flag *after* the `--` libtest separator so it is passed
-    to the test binary rather than cargo. If no `--` is present, appends
-    `-- <flag>` to the command."""
-    if flag in cmd:
-        cmd = cmd.replace(flag, "", 1)
-    if " -- " in cmd:
-        return cmd.replace(" -- ", f" -- {flag} ", 1)
-    return cmd + " -- " + flag
 
 
 def _build_miri_runner_block(
@@ -536,9 +527,8 @@ def _build_miri_runner_block(
           we emit a CAREFUL_FALLBACK=true marker so the grader can
           distinguish if it cares.
     """
-    # --no-fail-fast is a libtest flag for `cargo miri test` — it must go
-    # after `--` so miri passes it to the test harness, not to cargo.
-    miri_invocation = _insert_libtest_flag(miri_invocation, "--no-fail-fast")
+    # --no-fail-fast is a cargo flag — it must go before `--`.
+    miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     # Build-only variant for the cheap sanity check below.
     # --no-run is a cargo flag and must stay before `--`.
     miri_build_check = _insert_cargo_flag(miri_invocation, "--no-run")
@@ -584,10 +574,11 @@ def _build_miri_runner_block(
     if careful_flags:
         import shlex
         careful_rustflags = shlex.quote(" ".join(careful_flags))
-        # Use a shell assignment, not `env RUSTFLAGS=... cargo ...`: `env`
-        # treats the libtest `--` separator as its own option-terminator,
-        # then tries to exec `--exact` as a command ("env: '--': No such file").
-        careful_run_cmd = f"RUSTFLAGS={careful_rustflags} {careful_invocation}"
+        # Use `env RUSTFLAGS=val cargo ...` so `timeout` can exec it directly.
+        # The `--` after `careful test` is cargo's libtest separator, not env's
+        # option terminator — env stops parsing at the first non-`-` argument
+        # (`RUSTFLAGS=...`), so `--` is passed through to cargo unchanged.
+        careful_run_cmd = f"env RUSTFLAGS={careful_rustflags} {careful_invocation}"
     else:
         careful_run_cmd = careful_invocation
     return [
