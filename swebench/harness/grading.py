@@ -42,8 +42,6 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         {
           "judge": {
             "judge_type": "naive" | "llm",
-            "unsafe": bool,            # naive path only; False on llm
-            "panic":  bool,            # naive path only; False on llm
             "miri_flags": str,
           },
           "miri_tests_status": {test_name: TestStatus.value, ...},
@@ -62,8 +60,6 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
 
     judge: dict = {
         "judge_type": "naive",
-        "unsafe": False,
-        "panic": False,
         "miri_flags": "",
         "careful_fallback": False,
         "careful_rustflags": "",
