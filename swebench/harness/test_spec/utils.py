@@ -584,7 +584,10 @@ def _build_miri_runner_block(
     if careful_flags:
         import shlex
         careful_rustflags = shlex.quote(" ".join(careful_flags))
-        careful_run_cmd = f"env RUSTFLAGS={careful_rustflags} {careful_invocation}"
+        # Use a shell assignment, not `env RUSTFLAGS=... cargo ...`: `env`
+        # treats the libtest `--` separator as its own option-terminator,
+        # then tries to exec `--exact` as a command ("env: '--': No such file").
+        careful_run_cmd = f"RUSTFLAGS={careful_rustflags} {careful_invocation}"
     else:
         careful_run_cmd = careful_invocation
     return [
