@@ -645,8 +645,8 @@ def _build_miri_runner_block(
         # Emit an explicit parseable marker so the grader doesn't have to
         # infer invocation success from miri_tests_status being non-empty.
         'if [ "${__MIRI_OUTCOMES:-0}" -ge 2 ]; then echo "MIRI_INVOCATION_SUCCEEDED=true"; else echo "MIRI_INVOCATION_SUCCEEDED=false"; fi',
-        'if [ "${__MIRI_OUTCOMES:-0}" -lt 2 ] || [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then',
-        '  echo "[miri] only $__MIRI_OUTCOMES outcome(s) parsed; falling back to cargo-careful for the same test scope"',
+        'if [ "$__MIRI_BUILD_OK" != "1" ] || [ "${__MIRI_OUTCOMES:-0}" -lt 2 ] || [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then',
+        '  echo "[miri] miri build failed or only $__MIRI_OUTCOMES outcome(s) from run; falling back to cargo-careful for the same test scope"',
         '  echo "CAREFUL_FALLBACK=true"',
         # Install cargo-careful if not present. `cargo install` is
         # idempotent (no-op when already at the required version) and
