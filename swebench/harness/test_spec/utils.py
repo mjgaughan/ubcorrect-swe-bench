@@ -486,7 +486,7 @@ def _insert_libtest_flag(cmd: str, flag: str) -> str:
     to the test binary rather than cargo. If no `--` is present, appends
     `-- <flag>` to the command."""
     if flag in cmd:
-        cmd = cmd.replace(cmd, "", 1)
+        cmd = cmd.replace(flag, "", 1)
     if " -- " in cmd:
         return cmd.replace(" -- ", f" -- {flag} ", 1)
     return cmd + " -- " + flag
