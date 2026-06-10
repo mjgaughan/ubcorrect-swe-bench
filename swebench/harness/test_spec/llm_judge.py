@@ -260,7 +260,7 @@ def judge_patches(
             traceback.format_exc(),
         )
         return JudgeResult(
-            miri_command="cargo +nightly miri test --no-fail-fast",
+            miri_command="cargo +nightly miri test -- --no-fail-fast",
             miri_flags="",
             rationale=f"[fallback] {e}",
             model=model,

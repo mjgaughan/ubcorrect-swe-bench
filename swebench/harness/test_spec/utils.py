@@ -481,6 +481,17 @@ def _insert_cargo_flag(cmd: str, flag: str) -> str:
     return cmd + " " + flag
 
 
+def _insert_libtest_flag(cmd: str, flag: str) -> str:
+    """Insert a flag *after* the `--` libtest separator so it is passed
+    to the test binary rather than cargo. If no `--` is present, appends
+    `-- <flag>` to the command."""
+    if flag in cmd:
+        return cmd
+    if " -- " in cmd:
+        return cmd.replace(" -- ", f" -- {flag} ", 1)
+    return cmd + " -- " + flag
+
+
 def _build_miri_runner_block(
     miri_invocation: str,
     miri_flags_expr: str,
@@ -525,9 +536,11 @@ def _build_miri_runner_block(
           we emit a CAREFUL_FALLBACK=true marker so the grader can
           distinguish if it cares.
     """
-    # Ensure --no-fail-fast is a cargo arg, not after `--`.
-    miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
+    # --no-fail-fast is a libtest flag for `cargo miri test` — it must go
+    # after `--` so miri passes it to the test harness, not to cargo.
+    miri_invocation = _insert_libtest_flag(miri_invocation, "--no-fail-fast")
     # Build-only variant for the cheap sanity check below.
+    # --no-run is a cargo flag and must stay before `--`.
     miri_build_check = _insert_cargo_flag(miri_invocation, "--no-run")
     # cargo-careful uses `cargo +TC careful test ...` — strip the `miri`
     # token from the MIRI invocation to get the careful equivalent.
