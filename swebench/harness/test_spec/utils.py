@@ -481,8 +481,6 @@ def _insert_cargo_flag(cmd: str, flag: str) -> str:
     return cmd + " " + flag
 
 
-
-
 def _build_miri_runner_block(
     miri_invocation: str,
     miri_flags_expr: str,
@@ -658,7 +656,8 @@ def _build_miri_runner_block(
         '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
         f'  echo "[careful] running tests via cargo-careful (timeout=${{MIRI_TIMEOUT_SEC}}s)"',
-        f'  timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 || true',
+        f'  _careful_exit=0; timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 || _careful_exit=$?',
+        '  if [ "$_careful_exit" -ne 0 ] && [ "$_careful_exit" -ne 124 ]; then echo "CAREFUL_BUILD_FAILED=true"; fi',
         'fi',
         'rm -f "$__MIRI_BUILD_LOG" "$__MIRI_RUN_LOG"',
     ]

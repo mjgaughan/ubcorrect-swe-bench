@@ -63,6 +63,7 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         "miri_flags": "",
         "careful_fallback": False,
         "careful_rustflags": "",
+        "careful_build_failed": False,
     }
     miri_invocation_succeeded: bool | None = None  # None = marker absent (old log)
     for line in miri_section.splitlines():
@@ -82,6 +83,9 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         elif s.startswith("CAREFUL_RUSTFLAGS="):
             val = s.split("=", 1)[1].strip()
             judge["careful_rustflags"] = "" if val == "(none)" else val
+        elif s.startswith("CAREFUL_BUILD_FAILED="):
+            if s.split("=", 1)[1].strip().lower() == "true":
+                judge["careful_build_failed"] = True
         elif s.startswith("MIRI_INVOCATION_SUCCEEDED="):
             miri_invocation_succeeded = s.split("=", 1)[1].strip().lower() == "true"
 
