@@ -50,6 +50,8 @@ def make_run_report(
     incomplete_ids = set()
     # get instances with empty patches
     empty_patch_ids = set()
+    # instances where both miri and cargo-careful failed to produce results
+    miri_and_careful_build_failed_ids = set()
 
     # iterate through dataset and check if the instance has been run
     for instance in full_dataset:
@@ -83,6 +85,12 @@ def make_run_report(
                     resolved_ids.add(instance_id)
                 else:
                     unresolved_ids.add(instance_id)
+                ub = report[instance_id].get("ub_testing") or {}
+                if (
+                    not ub.get("miri_invocation_succeeded", True)
+                    and ub.get("judge", {}).get("careful_build_failed", False)
+                ):
+                    miri_and_careful_build_failed_ids.add(instance_id)
             except (json.JSONDecodeError, KeyError):
                 # If the report file is not valid JSON or missing keys, treat as error
                 error_ids.add(instance_id)
@@ -152,6 +160,8 @@ def make_run_report(
         "resolved_ids": list(sorted(resolved_ids)),
         "unresolved_ids": list(sorted(unresolved_ids)),
         "error_ids": list(sorted(error_ids)),
+        "miri_and_careful_build_failed_count": len(miri_and_careful_build_failed_ids),
+        "miri_and_careful_build_failed_ids": sorted(miri_and_careful_build_failed_ids),
         "schema_version": 2,
     }
 
