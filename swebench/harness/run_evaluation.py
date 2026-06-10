@@ -294,7 +294,6 @@ def _retry_tool_mismatches(
     predictions: dict,
     full_dataset: list,
     run_id: str,
-    ub_baseline_run_id: str,
     client: docker.DockerClient,
     timeout: int,
     namespace: str | None,
@@ -316,7 +315,7 @@ def _retry_tool_mismatches(
     for instance_id, pred in predictions.items():
         model_slug = pred[KEY_MODEL].replace("/", "__")
         patch_path = RUN_EVALUATION_LOG_DIR / run_id / model_slug / instance_id / LOG_REPORT
-        gold_path = RUN_EVALUATION_LOG_DIR / ub_baseline_run_id / "gold" / instance_id / LOG_REPORT
+        gold_path = RUN_EVALUATION_LOG_DIR / run_id / "gold" / instance_id / LOG_REPORT
         if not (patch_path.exists() and gold_path.exists()):
             continue
         try:
@@ -347,12 +346,11 @@ def _retry_tool_mismatches(
 
         instance = instance_by_id[instance_id]
 
+        retry_run_id = run_id
         if side == "gold":
-            retry_run_id = ub_baseline_run_id
             gold_patch = instance.get("patch", "")
             retry_pred = {KEY_INSTANCE_ID: instance_id, KEY_MODEL: "gold", KEY_PREDICTION: gold_patch}
         else:
-            retry_run_id = run_id
             retry_pred = predictions[instance_id]
 
         # Delete the existing report so run_instance won't skip it.
@@ -747,7 +745,6 @@ def main(
             predictions=predictions,
             full_dataset=full_dataset,
             run_id=run_id,
-            ub_baseline_run_id=ub_baseline_run_id,
             client=client,
             timeout=timeout,
             namespace=namespace,

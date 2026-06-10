@@ -173,13 +173,7 @@ def make_run_report(
                 / instance_id
                 / LOG_REPORT
             )
-            gold_report_path = (
-                RUN_EVALUATION_LOG_DIR
-                / ub_baseline_run_id
-                / "gold"
-                / instance_id
-                / LOG_REPORT
-            )
+            gold_report_path = RUN_EVALUATION_LOG_DIR / run_id / "gold" / instance_id / LOG_REPORT
             if not (patch_report_path.exists() and gold_report_path.exists()):
                 continue
             try:
