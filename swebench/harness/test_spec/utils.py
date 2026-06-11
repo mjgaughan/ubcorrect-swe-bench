@@ -300,7 +300,11 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             "rustup set auto-self-update disable || true",
             "rustup toolchain install nightly --profile minimal --no-self-update",
             "rustup component add miri --toolchain nightly",
-            "cargo +stable install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
+            # cargo-nextest requires Rust 1.91+ to build. Install a minimal
+            # 1.91 toolchain solely for this step — it won't affect the repo's
+            # pinned default toolchain used for regular tests.
+            "rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true",
+            "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
         ]
     return reqs_commands
 
@@ -594,7 +598,8 @@ def _build_miri_runner_block(
         # nightly toolchain. The installed binary is on PATH for all toolchains.
         'if ! command -v cargo-nextest >/dev/null 2>&1; then',
         '  echo "[miri] installing cargo-nextest"',
-        '  cargo +stable install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo "[miri] WARNING: cargo-nextest install failed"',
+        '  rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true',
+        '  cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo "[miri] WARNING: cargo-nextest install failed"',
         'fi',
         # `cargo miri nextest run --no-run` is the cheap "did this even compile
         # under Miri" check. Skip the actual run on dead-builds.
