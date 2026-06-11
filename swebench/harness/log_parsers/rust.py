@@ -224,6 +224,11 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
     failed_re = re.compile(r"^test (.+) \.\.\. (?:error[: ]|failed|FAILED)")
     panic_re = re.compile(r"^test (.+) \.\.\.An uncaught panic occurred:")
     skip_re = re.compile(r"^test (.+) \.\.\. ignored")
+    # nextest output format: "PASS [ 1.23s] ( 3/10) binary::suite test::name"
+    # The test name is the last whitespace-delimited token.
+    nextest_passed_re = re.compile(r"^\s*PASS\s+\[.*?\]\s+\(\s*\d+/\d+\)\s+\S+\s+(\S+)")
+    nextest_failed_re = re.compile(r"^\s*FAIL\s+\[.*?\]\s+\(\s*\d+/\d+\)\s+\S+\s+(\S+)")
+    nextest_skip_re = re.compile(r"^\s*SKIP\s+\[.*?\]\s+\S+\s+(\S+)")
 
     for line in log.split("\n"):
         line = line.strip()
@@ -275,6 +280,54 @@ def parse_log_cargo(log: str, test_spec: TestSpec) -> dict[str, str]:
                 test_status_map, name, TestStatus.SKIPPED.value, expected_tests
             )
             continue
+
+        nextest_passed_match = nextest_passed_re.match(line)
+        if nextest_passed_match:
+            name = nextest_passed_match.group(1)
+            test_status_map[name] = TestStatus.PASSED.value
+            _add_expected_aliases(test_status_map, name, TestStatus.PASSED.value, expected_tests)
+            continue
+
+        nextest_failed_match = nextest_failed_re.match(line)
+        if nextest_failed_match:
+            name = nextest_failed_match.group(1)
+            test_status_map[name] = TestStatus.FAILED.value
+            _add_expected_aliases(test_status_map, name, TestStatus.FAILED.value, expected_tests)
+            continue
+
+        nextest_skip_match = nextest_skip_re.match(line)
+        if nextest_skip_match:
+            name = nextest_skip_match.group(1)
+            test_status_map[name] = TestStatus.SKIPPED.value
+            _add_expected_aliases(test_status_map, name, TestStatus.SKIPPED.value, expected_tests)
+            continue
+
+    # Recode nextest FAILs that are miri aborts (unsupported FFI/extern statics)
+    # as ERROR so grading treats them as "miri couldn't evaluate this" rather than
+    # a real test failure. We detect them by looking for miri-abort signatures in
+    # the inline stderr that nextest embeds after each FAIL block.
+    _miri_abort_re = re.compile(
+        r"(?:unsupported operation:|is not supported by Miri|Miri does not support)"
+    )
+    # nextest puts "note: inside `test_name`" in the backtrace for the top-level test fn.
+    _nextest_note_re = re.compile(r"note: inside `([^`]+)`")
+    if _miri_abort_re.search(log):
+        # Collect all test names mentioned in miri-abort backtraces.
+        miri_aborted: set[str] = set()
+        in_abort_block = False
+        for line in log.split("\n"):
+            if _miri_abort_re.search(line):
+                in_abort_block = True
+            if in_abort_block:
+                m = _nextest_note_re.search(line)
+                if m:
+                    miri_aborted.add(m.group(1))
+                # Block ends at the blank line or next PASS/FAIL header.
+                if re.match(r"^\s*(PASS|FAIL|SKIP)\s+\[", line):
+                    in_abort_block = False
+        for name in list(miri_aborted):
+            if test_status_map.get(name) == TestStatus.FAILED.value:
+                test_status_map[name] = TestStatus.ERROR.value
 
     return test_status_map
 

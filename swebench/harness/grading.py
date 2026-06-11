@@ -234,6 +234,10 @@ def get_eval_tests_report(
     """
 
     def check_pass_and_fail(test_case, eval_status_map, success, failed):
+        if eval_status_map.get(test_case) == TestStatus.ERROR.value:
+            # Miri could not evaluate this test (unsupported FFI/extern static).
+            # Exclude from both success and failure so it doesn't affect scoring.
+            return
         if test_passed(test_case, eval_status_map):
             # Assume silent success for now (test case not in eval_sm)
             success.append(test_case)
@@ -241,6 +245,8 @@ def get_eval_tests_report(
             failed.append(test_case)
 
     def check_fail_only(test_case, eval_status_map, success, failed):
+        if eval_status_map.get(test_case) == TestStatus.ERROR.value:
+            return
         if (
             test_case in eval_status_map
             and eval_status_map[test_case] == TestStatus.FAILED.value

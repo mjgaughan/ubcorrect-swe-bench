@@ -601,7 +601,11 @@ def _build_miri_runner_block(
         # zero on any UB hit; either way the eval script needs to continue
         # so our END_MIRI_OUTPUT marker closes the block.
         f'timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_invocation} 2>&1 | tee "$__MIRI_RUN_LOG" || true',
-        '__MIRI_OUTCOMES=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])" "$__MIRI_RUN_LOG" 2>/dev/null || echo 0)',
+        # Count outcomes: libtest lines ("test foo ... ok/FAILED") or nextest run-phase
+        # headers ("PASS/FAIL/SKIP [ t] (n/m) bin test"). Nextest also reprints FAIL
+        # lines in a trailing Summary block — stop counting at "Summary [" to avoid
+        # double-counting.
+        '__MIRI_OUTCOMES=$(sed "/^[[:space:]]*Summary \\[/q" "$__MIRI_RUN_LOG" | grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])|^[[:space:]]*(PASS|FAIL|SKIP)[[:space:]]+\\[[0-9 .:]+\\][[:space:]]+\\([0-9]+/[0-9]+\\)" 2>/dev/null || echo 0)',
         'echo "MIRI_OUTCOME_COUNT=$__MIRI_OUTCOMES"',
         'if [ "${__MIRI_OUTCOMES:-0}" -ge 3 ]; then echo "MIRI_INVOCATION_SUCCEEDED=true"; else echo "MIRI_INVOCATION_SUCCEEDED=false"; fi',
         'if [ "${__MIRI_OUTCOMES:-0}" -lt 3 ] || [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then',
