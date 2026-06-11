@@ -300,7 +300,7 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             "rustup set auto-self-update disable || true",
             "rustup toolchain install nightly --profile minimal --no-self-update",
             "rustup component add miri --toolchain nightly",
-            "cargo install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
+            "cargo +stable install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
         ]
     return reqs_commands
 
@@ -589,7 +589,14 @@ def _build_miri_runner_block(
         ': "${MIRI_TIMEOUT_SEC:=3600}"',
         '__MIRI_BUILD_LOG=$(mktemp -t miri_build.XXXXXX.log)',
         '__MIRI_RUN_LOG=$(mktemp -t miri_run.XXXXXX.log)',
-        # `cargo miri test --no-run` is the cheap "did this even compile
+        # Install cargo-nextest on demand using the default (stable) cargo so
+        # the version requirement (Rust 1.91+) is met regardless of the pinned
+        # nightly toolchain. The installed binary is on PATH for all toolchains.
+        'if ! command -v cargo-nextest >/dev/null 2>&1; then',
+        '  echo "[miri] installing cargo-nextest"',
+        '  cargo +stable install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo "[miri] WARNING: cargo-nextest install failed"',
+        'fi',
+        # `cargo miri nextest run --no-run` is the cheap "did this even compile
         # under Miri" check. Skip the actual run on dead-builds.
         'echo "[miri] build check (timeout=${MIRI_TIMEOUT_SEC}s) with $__NIGHTLY_TC"',
         f'if timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_build_check} 2>&1 | tee "$__MIRI_BUILD_LOG"; then',
