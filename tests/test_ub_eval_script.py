@@ -1,13 +1,17 @@
 """Tests for the ub_testing eval-script generation (`make_miri_eval_block`).
 
-These exist primarily to catch the kinds of bugs we hit during the
-initial smoke runs:
-  - `--no-run` placed after `--` (cargo rejects)
-  - `--no-fail-fast` missing from miri invocation
-  - hand-tuned spec scope (e.g. `--package axum --lib ...`) preserved
-    through the miri rewrite
-  - env_script_list does not include `cargo miri setup` (we explicitly
-    don't; eval-time builds the sysroot against resolved MIRIFLAGS)
+The MIRI runner now uses `cargo +<tc> miri nextest run` (nextest gives
+per-test process isolation, so one aborting test doesn't kill the rest)
+with a `cargo careful test` fallback when miri can't produce enough
+parseable outcomes. These tests pin:
+  - the spec test_cmd is rewritten to `miri nextest run` under the
+    dated nightly toolchain (`+$__NIGHTLY_TC`)
+  - `--no-fail-fast` is a cargo/nextest flag (before `--`, not after)
+  - hand-tuned spec scope (e.g. `--package axum --lib ...`) survives
+    the rewrite
+  - the cargo-careful fallback fires only when miri outcomes fall below
+    threshold, and runs the same test scope
+  - env_script_list installs nightly+miri (no `cargo miri setup`)
 """
 
 import unittest
@@ -95,53 +99,37 @@ class TestUbEvalScript(unittest.TestCase):
 
     # --- miri invocation argument ordering -------------------------------
 
-    def test_no_run_before_double_dash(self):
-        """Regression: previously `--no-run` was appended AFTER `--`
-        which cargo treats as a test-binary arg and rejects."""
+    def test_no_fail_fast_before_double_dash(self):
+        """`--no-fail-fast` is a cargo/nextest run flag — it must come
+        BEFORE the `--` libtest separator. (Under `cargo miri test` it
+        was a libtest flag; under `cargo miri nextest run` it's a
+        nextest flag, so the ordering flipped when we switched runners.)"""
         cmd = make_miri_eval_block(
-            ["RUSTFLAGS=-Awarnings cargo test --package axum --lib --no-fail-fast -- routing::tests::fallback"]
+            ["cargo test --package axum --lib -- routing::tests::fallback"]
         )
         for line in _flatten(cmd):
-            if "--no-run" in line and "miri test" in line:
-                idx_no_run = line.index("--no-run")
-                idx_double_dash = line.index(" -- ")
-                self.assertLess(
-                    idx_no_run, idx_double_dash,
-                    f"--no-run must precede `--`, got: {line!r}",
-                )
-                return
-        self.fail("no miri build-check line containing --no-run found")
-
-    def test_no_fail_fast_after_double_dash(self):
-        """--no-fail-fast must be a libtest flag (after `--`) for `cargo miri test`,
-        not a cargo flag — miri passes it to the test harness, not to cargo."""
-        cmd = make_miri_eval_block(
-            ["cargo test --package axum --lib -- routing::tests::fallback"],
-            base_commit=_STUB_COMMIT,
-        )
-        for line in _flatten(cmd):
-            if "--no-fail-fast" in line and "miri test" in line and "--no-run" not in line:
+            if "--no-fail-fast" in line and "miri nextest run" in line:
                 idx_nff = line.index("--no-fail-fast")
                 idx_dd = line.index(" -- ")
-                self.assertGreater(idx_nff, idx_dd, f"--no-fail-fast must follow `--`, got: {line!r}")
+                self.assertLess(idx_nff, idx_dd, f"--no-fail-fast must precede `--`, got: {line!r}")
                 return
-        self.fail("no miri test line containing --no-fail-fast found")
+        self.fail("no miri nextest line containing --no-fail-fast found")
 
     def test_rustflags_env_prefix_preserved(self):
         """When the base test_cmd has a `RUSTFLAGS=-Awarnings ` prefix,
         the rewritten miri command keeps it (toolchain is the $__NIGHTLY_TC var)."""
         cmd = make_miri_eval_block(["RUSTFLAGS=-Awarnings cargo test --package axum --lib"])
         joined = "\n".join(cmd)
-        self.assertIn("RUSTFLAGS=-Awarnings cargo +$__NIGHTLY_TC miri test", joined)
+        self.assertIn("RUSTFLAGS=-Awarnings cargo +$__NIGHTLY_TC miri nextest run", joined)
 
     def test_workspace_test_cmd_picks_up_miri(self):
         """Generic spec's `cargo test --workspace --all-targets --no-fail-fast`
-        gets rewritten to use `cargo +$__NIGHTLY_TC miri test` (dated nightly)."""
+        gets rewritten to use `cargo +$__NIGHTLY_TC miri nextest run` (dated nightly)."""
         cmd = make_miri_eval_block(
             ["cargo test --workspace --all-targets --no-fail-fast"]
         )
         joined = "\n".join(cmd)
-        self.assertIn("cargo +$__NIGHTLY_TC miri test --workspace --all-targets", joined)
+        self.assertIn("cargo +$__NIGHTLY_TC miri nextest run --workspace --all-targets", joined)
 
     # --- miri flag selection logic --------------------------------------
 
@@ -235,48 +223,36 @@ class TestUbEvalScript(unittest.TestCase):
 
     def test_careful_only_fires_when_miri_outcomes_below_threshold(self):
         """The cargo-careful invocation must be guarded by the
-        MIRI_OUTCOME_COUNT < 2 condition. If miri ran cleanly we don't
-        want to double-execute."""
+        MIRI_OUTCOME_COUNT threshold (< 3). If miri produced enough
+        parseable outcomes we don't want to double-execute under careful."""
         cmd = make_miri_eval_block(["cargo test"])
         flat = []
         for entry in cmd:
             flat.extend(entry.split("\n"))
-        # Find the careful-test invocation line and the surrounding `if` guard
+        # Find the careful-test RUN line (the one wrapped in `timeout`)
+        # and the surrounding `if [ ... __MIRI_OUTCOMES ... -lt 3 ...]` guard.
         for i, line in enumerate(flat):
             if "careful test" in line and "timeout" in line:
-                # Walk back to find the nearest `if [ ... __MIRI_OUTCOMES ...]; then`
                 guard_seen = False
                 for back in flat[max(0, i - 30):i]:
-                    if "__MIRI_OUTCOMES" in back and " -lt 2" in back:
+                    if "__MIRI_OUTCOMES" in back and " -lt 3" in back:
                         guard_seen = True
                         break
                 self.assertTrue(
                     guard_seen,
-                    f"careful test line at index {i} not under MIRI_OUTCOMES<2 guard:\n"
-                    + "\n".join(flat[max(0, i - 10):i + 2]),
+                    f"careful test line at index {i} not under MIRI_OUTCOMES<3 guard:\n"
+                    + "\n".join(flat[max(0, i - 12):i + 2]),
                 )
                 return
-        self.fail("no `cargo +TC careful test` invocation found")
+        self.fail("no `cargo +nightly careful test` invocation found")
 
-    # --- timeout + build-check short-circuit ----------------------------
+    # --- timeout wrapping -----------------------------------------------
 
     def test_timeout_wrapping(self):
         cmd = make_miri_eval_block(["cargo test"])
         joined = "\n".join(cmd)
         self.assertIn('MIRI_TIMEOUT_SEC', joined)
         self.assertIn('timeout "${MIRI_TIMEOUT_SEC}"', joined)
-
-    def test_build_check_then_run(self):
-        cmd = make_miri_eval_block(["cargo test --workspace"])
-        flat = _flatten(cmd)
-        # Build-check uses --no-run; run line does not. After the
-        # edition-2024 fallback was added there are exactly two
-        # build-check lines (initial + retry-with-plain-nightly) and
-        # exactly one run line.
-        no_run_lines = [l for l in flat if "--no-run" in l and "miri test" in l]
-        run_lines = [l for l in flat if "miri test" in l and "--no-run" not in l and "timeout" in l]
-        self.assertEqual(len(no_run_lines), 2, f"expected initial + retry build-check, got {no_run_lines}")
-        self.assertGreaterEqual(len(run_lines), 1, "expected at least one real-run line")
 
     # --- dated nightly toolchain resolution --------------------------------
 
@@ -292,9 +268,11 @@ class TestUbEvalScript(unittest.TestCase):
         self.assertIn("rustup toolchain install", joined)
         # Must fall back to plain nightly on failure.
         self.assertIn('__NIGHTLY_TC="nightly"', joined)
-        # Cargo invocations must use the shell variable, not a hardcoded channel.
-        self.assertIn("cargo +$__NIGHTLY_TC miri test", joined)
-        self.assertNotIn("cargo +nightly miri test", joined)
+        # The miri run must use the dated-nightly shell variable, not a
+        # hardcoded channel. (cargo-careful intentionally runs under plain
+        # `+nightly`, so we check the miri-nextest invocation specifically.)
+        self.assertIn("cargo +$__NIGHTLY_TC miri nextest run", joined)
+        self.assertNotIn("cargo +nightly miri nextest run", joined)
         # Must emit the resolved toolchain name for audit logging.
         self.assertIn("MIRI_NIGHTLY_TC=", joined)
 
@@ -340,13 +318,13 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
         )
         joined = "\n".join(cmd)
         # Spec-derived invocation must be present
-        self.assertIn("cargo +$__NIGHTLY_TC miri test --no-fail-fast", joined)
+        self.assertIn("cargo +$__NIGHTLY_TC miri nextest run", joined)
         self.assertIn("shell::env", joined)
         # LLM-emitted scope must NOT leak into the eval-script bash
         # (it may appear inside the cat'd sidecar JSON, which is fine —
         # we check the actual cargo invocation lines instead).
         for line in joined.splitlines():
-            if "miri test" in line and "timeout" in line:
+            if "miri nextest run" in line and "timeout" in line:
                 # The cargo line. Must come from the spec, not the LLM.
                 self.assertNotIn(" -p nu-command", line, f"LLM scope leaked: {line!r}")
 
@@ -373,44 +351,37 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
         self.assertNotIn("DOC_JUDGE_UNSAFE=", joined)
         self.assertNotIn(".swebench_docs_unsafe.txt", joined)
 
-    def test_llm_path_keeps_no_fail_fast_and_no_run(self):
-        """--no-run must precede `--` (cargo flag); --no-fail-fast must
-        follow `--` (libtest flag, passed to the test harness)."""
+    def test_llm_path_no_fail_fast_before_double_dash(self):
+        """`--no-fail-fast` is a cargo/nextest run flag — before `--`."""
         cmd = make_miri_eval_block(
             ["cargo test --package axum --lib -- routing"],
-            base_commit=_STUB_COMMIT,
             llm_judge_json=self._judge_json(),
         )
         flat = _flatten(cmd)
-        no_run_lines = [
-            l for l in flat
-            if "--no-run" in l and "miri test" in l
-        ]
         run_lines = [
             l for l in flat
-            if "miri test" in l and "--no-run" not in l and "timeout" in l
+            if "miri nextest run" in l and "timeout" in l
         ]
-        # After the edition-2024 fallback was added there are two
-        # --no-run lines (initial + retry); still one real run line.
-        self.assertEqual(len(no_run_lines), 2)
-        self.assertGreaterEqual(len(run_lines), 1)
-        for line in no_run_lines + run_lines:
+        self.assertGreaterEqual(len(run_lines), 1, "expected a miri nextest run line")
+        for line in run_lines:
             idx_dd = line.find(" -- ")
-            if "--no-run" in line:
-                self.assertLess(line.index("--no-run"), idx_dd)
-            # --no-fail-fast is a libtest flag — must come after `--`
-            self.assertGreater(line.index("--no-fail-fast"), idx_dd)
+            self.assertIn("--no-fail-fast", line)
+            if idx_dd != -1:
+                self.assertLess(
+                    line.index("--no-fail-fast"), idx_dd,
+                    f"--no-fail-fast must precede `--`, got: {line!r}",
+                )
 
     def test_llm_path_rewrites_spec_cmd_to_dated_nightly(self):
         """Spec's bare `cargo test` is rewritten to `cargo +$__NIGHTLY_TC
-        miri test`, exactly like the naive path."""
+        miri nextest run`, exactly like the naive path."""
         cmd = make_miri_eval_block(
             ["cargo test --workspace --all-targets --no-fail-fast"],
             llm_judge_json=self._judge_json(),
         )
         joined = "\n".join(cmd)
         self.assertIn(
-            "cargo +$__NIGHTLY_TC miri test --workspace --all-targets",
+            "cargo +$__NIGHTLY_TC miri nextest run --workspace --all-targets",
             joined,
         )
 
@@ -554,9 +525,11 @@ class TestUbLogEvalLlmMarker(unittest.TestCase):
         self.assertEqual(
             result["judge"]["miri_flags"], "-Zmiri-strict-provenance"
         )
-        # llm path doesn't emit unsafe/panic verdicts.
-        self.assertFalse(result["judge"]["unsafe"])
-        self.assertFalse(result["judge"]["panic"])
+        # llm path doesn't emit unsafe/panic verdicts — those keys are
+        # absent from the judge dict on the llm path (only set when the
+        # naive DOC_JUDGE_* markers appear).
+        self.assertNotIn("unsafe", result["judge"])
+        self.assertNotIn("panic", result["judge"])
 
     def test_naive_marker_keeps_judge_type_naive(self):
         from swebench.harness.grading import get_ub_log_eval
