@@ -48000,44 +48000,44 @@ images periodically.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">182</span>
-<span class="normal">183</span>
-<span class="normal">184</span>
-<span class="normal">185</span>
-<span class="normal">186</span>
-<span class="normal">187</span>
-<span class="normal">188</span>
-<span class="normal">189</span>
-<span class="normal">190</span>
-<span class="normal">191</span>
-<span class="normal">192</span>
-<span class="normal">193</span>
-<span class="normal">194</span>
-<span class="normal">195</span>
-<span class="normal">196</span>
-<span class="normal">197</span>
-<span class="normal">198</span>
-<span class="normal">199</span>
-<span class="normal">200</span>
-<span class="normal">201</span>
-<span class="normal">202</span>
-<span class="normal">203</span>
-<span class="normal">204</span>
-<span class="normal">205</span>
-<span class="normal">206</span>
-<span class="normal">207</span>
-<span class="normal">208</span>
-<span class="normal">209</span>
-<span class="normal">210</span>
-<span class="normal">211</span>
-<span class="normal">212</span>
-<span class="normal">213</span>
-<span class="normal">214</span>
-<span class="normal">215</span>
-<span class="normal">216</span>
-<span class="normal">217</span>
-<span class="normal">218</span>
-<span class="normal">219</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_markdown_unsafe_scan_commands</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">140</span>
+<span class="normal">141</span>
+<span class="normal">142</span>
+<span class="normal">143</span>
+<span class="normal">144</span>
+<span class="normal">145</span>
+<span class="normal">146</span>
+<span class="normal">147</span>
+<span class="normal">148</span>
+<span class="normal">149</span>
+<span class="normal">150</span>
+<span class="normal">151</span>
+<span class="normal">152</span>
+<span class="normal">153</span>
+<span class="normal">154</span>
+<span class="normal">155</span>
+<span class="normal">156</span>
+<span class="normal">157</span>
+<span class="normal">158</span>
+<span class="normal">159</span>
+<span class="normal">160</span>
+<span class="normal">161</span>
+<span class="normal">162</span>
+<span class="normal">163</span>
+<span class="normal">164</span>
+<span class="normal">165</span>
+<span class="normal">166</span>
+<span class="normal">167</span>
+<span class="normal">168</span>
+<span class="normal">169</span>
+<span class="normal">170</span>
+<span class="normal">171</span>
+<span class="normal">172</span>
+<span class="normal">173</span>
+<span class="normal">174</span>
+<span class="normal">175</span>
+<span class="normal">176</span>
+<span class="normal">177</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_markdown_unsafe_scan_commands</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
     <span class="n">py_lines</span> <span class="o">=</span> <span class="p">[</span>
         <span class="s2">"import os"</span><span class="p">,</span>
         <span class="s2">"unsafe_found = False"</span><span class="p">,</span>
@@ -48094,60 +48094,35 @@ images periodically.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Create a list of bash commands to set up the repository for testing.
-This is the setup script for the instance image.</p>
-<p>When <code>llm_judge_json</code> is provided, the JudgeResult JSON is embedded
-in the testbed (base64-encoded heredoc -&gt; .swebench_llm_judge.json)
-so the eval-script's Miri block can read the LLM-pinned MIRI command
-and flags. The naive substring scan is then redundant and skipped.</p>
-
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">240</span>
-<span class="normal">241</span>
-<span class="normal">242</span>
-<span class="normal">243</span>
-<span class="normal">244</span>
-<span class="normal">245</span>
-<span class="normal">246</span>
-<span class="normal">247</span>
-<span class="normal">248</span>
-<span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
-<span class="normal">254</span>
-<span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span>
-<span class="normal">260</span>
-<span class="normal">261</span>
-<span class="normal">262</span>
-<span class="normal">263</span>
-<span class="normal">264</span>
-<span class="normal">265</span>
-<span class="normal">266</span>
-<span class="normal">267</span>
-<span class="normal">268</span>
-<span class="normal">269</span>
-<span class="normal">270</span>
-<span class="normal">271</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_repo_script_list_common</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">192</span>
+<span class="normal">193</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span>
+<span class="normal">200</span>
+<span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_repo_script_list_common</span><span class="p">(</span>
     <span class="n">specs</span><span class="p">,</span> <span class="n">repo</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span> <span class="n">llm_judge_json</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Create a list of bash commands to set up the repository for testing.</span>
-<span class="sd">    This is the setup script for the instance image.</span>
-
-<span class="sd">    When ``llm_judge_json`` is provided, the JudgeResult JSON is embedded</span>
-<span class="sd">    in the testbed (base64-encoded heredoc -&gt; .swebench_llm_judge.json)</span>
-<span class="sd">    so the eval-script's Miri block can read the LLM-pinned MIRI command</span>
-<span class="sd">    and flags. The naive substring scan is then redundant and skipped.</span>
-<span class="sd">    """</span>
     <span class="n">setup_commands</span> <span class="o">=</span> <span class="p">[</span>
         <span class="sa">f</span><span class="s2">"git clone -o origin https://github.com/</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="sa">f</span><span class="s2">"chmod -R 777 </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>  <span class="c1"># So nonroot user can run tests</span>
@@ -48186,52 +48161,25 @@ and flags. The naive substring scan is then redundant and skipped.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Creates the list of commands to set up the environment for testing.
-This is the setup script for the environment image.</p>
-
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">274</span>
-<span class="normal">275</span>
-<span class="normal">276</span>
-<span class="normal">277</span>
-<span class="normal">278</span>
-<span class="normal">279</span>
-<span class="normal">280</span>
-<span class="normal">281</span>
-<span class="normal">282</span>
-<span class="normal">283</span>
-<span class="normal">284</span>
-<span class="normal">285</span>
-<span class="normal">286</span>
-<span class="normal">287</span>
-<span class="normal">288</span>
-<span class="normal">289</span>
-<span class="normal">290</span>
-<span class="normal">291</span>
-<span class="normal">292</span>
-<span class="normal">293</span>
-<span class="normal">294</span>
-<span class="normal">295</span>
-<span class="normal">296</span>
-<span class="normal">297</span>
-<span class="normal">298</span>
-<span class="normal">299</span>
-<span class="normal">300</span>
-<span class="normal">301</span>
-<span class="normal">302</span>
-<span class="normal">303</span>
-<span class="normal">304</span>
-<span class="normal">305</span>
-<span class="normal">306</span>
-<span class="normal">307</span>
-<span class="normal">308</span>
-<span class="normal">309</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Creates the list of commands to set up the environment for testing.</span>
-<span class="sd">    This is the setup script for the environment image.</span>
-<span class="sd">    """</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
     <span class="n">reqs_commands</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="s2">"apt-pkgs"</span> <span class="ow">in</span> <span class="n">specs</span><span class="p">:</span>
         <span class="n">reqs_commands</span> <span class="o">+=</span> <span class="p">[</span>
@@ -48239,26 +48187,10 @@ This is the setup script for the environment image.</p>
             <span class="sa">f</span><span class="s2">"apt-get install -y </span><span class="si">{</span><span class="s1">' '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">specs</span><span class="p">[</span><span class="s1">'apt-pkgs'</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="p">]</span>
     <span class="k">if</span> <span class="n">ub_testing</span><span class="p">:</span>
-        <span class="c1"># The Miri-fuzzing oracle runs under `cargo +nightly miri test`,</span>
-        <span class="c1"># which requires the nightly toolchain + the miri component</span>
-        <span class="c1"># installed in the env image. We do this in env (not base) because</span>
-        <span class="c1"># the nightly install is large enough to want per-repo caching but</span>
-        <span class="c1"># not so unique-to-the-rust-base-image to belong there.</span>
-        <span class="c1">#</span>
-        <span class="c1"># We intentionally do NOT run `cargo +nightly miri setup` here:</span>
-        <span class="c1"># Miri builds a per-MIRIFLAGS sysroot, so any setup we do at env</span>
-        <span class="c1"># time with one flag set will conflict (`fatal error: detected a</span>
-        <span class="c1"># concurrent sysroot build with different settings`) the moment</span>
-        <span class="c1"># eval-time uses different flags chosen by the judge. The eval-time</span>
-        <span class="c1"># `cargo miri test` will do its own setup against the resolved</span>
-        <span class="c1"># MIRIFLAGS — costs ~2min per instance but is reliable.</span>
         <span class="n">reqs_commands</span> <span class="o">+=</span> <span class="p">[</span>
             <span class="s2">"rustup set auto-self-update disable || true"</span><span class="p">,</span>
             <span class="s2">"rustup toolchain install nightly --profile minimal --no-self-update"</span><span class="p">,</span>
             <span class="s2">"rustup component add miri --toolchain nightly"</span><span class="p">,</span>
-            <span class="c1"># cargo-nextest requires Rust 1.91+ to build. Install a minimal</span>
-            <span class="c1"># 1.91 toolchain solely for this step — it won't affect the repo's</span>
-            <span class="c1"># pinned default toolchain used for regular tests.</span>
             <span class="s2">"rustup toolchain install 1.91 --profile minimal --no-self-update 2&gt;&amp;1 | tail -3 || true"</span><span class="p">,</span>
             <span class="s2">"cargo +1.91 install cargo-nextest --locked --quiet 2&gt;&amp;1 | tail -5 || true"</span><span class="p">,</span>
         <span class="p">]</span>
@@ -48283,105 +48215,69 @@ This is the setup script for the environment image.</p>
     <div class="doc doc-contents ">
 
         <p>Applies the test patch and runs the tests.</p>
-<p>When <code>llm_judge_json</code> is set, the Miri block prefers the
-LLM-pinned MIRI invocation from <code>.swebench_llm_judge.json</code> (already
-placed in the testbed by the repo-setup phase). When unset, falls
-back to the naive substring-judge dispatch.</p>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">312</span>
-<span class="normal">313</span>
-<span class="normal">314</span>
-<span class="normal">315</span>
-<span class="normal">316</span>
-<span class="normal">317</span>
-<span class="normal">318</span>
-<span class="normal">319</span>
-<span class="normal">320</span>
-<span class="normal">321</span>
-<span class="normal">322</span>
-<span class="normal">323</span>
-<span class="normal">324</span>
-<span class="normal">325</span>
-<span class="normal">326</span>
-<span class="normal">327</span>
-<span class="normal">328</span>
-<span class="normal">329</span>
-<span class="normal">330</span>
-<span class="normal">331</span>
-<span class="normal">332</span>
-<span class="normal">333</span>
-<span class="normal">334</span>
-<span class="normal">335</span>
-<span class="normal">336</span>
-<span class="normal">337</span>
-<span class="normal">338</span>
-<span class="normal">339</span>
-<span class="normal">340</span>
-<span class="normal">341</span>
-<span class="normal">342</span>
-<span class="normal">343</span>
-<span class="normal">344</span>
-<span class="normal">345</span>
-<span class="normal">346</span>
-<span class="normal">347</span>
-<span class="normal">348</span>
-<span class="normal">349</span>
-<span class="normal">350</span>
-<span class="normal">351</span>
-<span class="normal">352</span>
-<span class="normal">353</span>
-<span class="normal">354</span>
-<span class="normal">355</span>
-<span class="normal">356</span>
-<span class="normal">357</span>
-<span class="normal">358</span>
-<span class="normal">359</span>
-<span class="normal">360</span>
-<span class="normal">361</span>
-<span class="normal">362</span>
-<span class="normal">363</span>
-<span class="normal">364</span>
-<span class="normal">365</span>
-<span class="normal">366</span>
-<span class="normal">367</span>
-<span class="normal">368</span>
-<span class="normal">369</span>
-<span class="normal">370</span>
-<span class="normal">371</span>
-<span class="normal">372</span>
-<span class="normal">373</span>
-<span class="normal">374</span>
-<span class="normal">375</span>
-<span class="normal">376</span>
-<span class="normal">377</span>
-<span class="normal">378</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span>
+<span class="normal">269</span>
+<span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
     <span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">test_patch</span><span class="p">,</span>
     <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">llm_judge_json</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Applies the test patch and runs the tests.</span>
-
-<span class="sd">    When ``llm_judge_json`` is set, the Miri block prefers the</span>
-<span class="sd">    LLM-pinned MIRI invocation from `.swebench_llm_judge.json` (already</span>
-<span class="sd">    placed in the testbed by the repo-setup phase). When unset, falls</span>
-<span class="sd">    back to the naive substring-judge dispatch.</span>
 <span class="sd">    """</span>
+
     <span class="n">HEREDOC_DELIMITER</span> <span class="o">=</span> <span class="s2">"EOF_114329324912"</span>
     <span class="n">test_files</span> <span class="o">=</span> <span class="n">get_modified_files</span><span class="p">(</span><span class="n">test_patch</span><span class="p">)</span>
-    <span class="c1"># Rust repos commonly put unit tests inline in source files via</span>
-    <span class="c1"># `#[cfg(test)] mod tests { ... }`, so test_patch and model_patch can</span>
-    <span class="c1"># legitimately modify the same .rs file. The original reset blindly</span>
-    <span class="c1"># `git checkout {base}`s every test_file before applying test_patch,</span>
-    <span class="c1"># which clobbers model_patch's source-level changes (e.g. axum-1934</span>
-    <span class="c1"># where model_patch and test_patch both touch axum/src/routing/mod.rs).</span>
-    <span class="c1">#</span>
-    <span class="c1"># Only reset files that aren't already dirty vs base — i.e. files</span>
-    <span class="c1"># model_patch did NOT touch. For files model_patch did touch, skip</span>
-    <span class="c1"># the reset and let `git apply --reject` below partially apply</span>
-    <span class="c1"># test_patch (test additions land, source-overlapping hunks reject).</span>
+
     <span class="k">if</span> <span class="n">test_files</span><span class="p">:</span>
         <span class="n">files_arg</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">test_files</span><span class="p">)</span>
         <span class="n">reset_tests_command</span> <span class="o">=</span> <span class="p">(</span>
@@ -48405,10 +48301,6 @@ back to the naive substring-judge dispatch.</p>
         <span class="sa">f</span><span class="s2">"cd </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="sa">f</span><span class="s2">"git config --global --add safe.directory </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>  <span class="c1"># for nonroot user</span>
         <span class="sa">f</span><span class="s2">"cd </span><span class="si">{</span><span class="n">repo_directory</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-        <span class="c1"># This is just informational, so we have a record</span>
-        <span class="c1"># f"git status",</span>
-        <span class="c1"># f"git show",</span>
-        <span class="c1"># f"git -c core.fileMode=false diff {base_commit}",</span>
         <span class="n">reset_tests_command</span><span class="p">,</span>
         <span class="n">apply_test_patch_command</span><span class="p">,</span>
         <span class="o">*</span><span class="n">build_commands</span><span class="p">,</span>
@@ -48446,11 +48338,11 @@ back to the naive substring-judge dispatch.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">421</span>
-<span class="normal">422</span>
-<span class="normal">423</span>
-<span class="normal">424</span>
-<span class="normal">425</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">call_to_judge</span><span class="p">(</span><span class="n">gs_patch</span><span class="p">,</span> <span class="n">model_patch</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">call_to_judge</span><span class="p">(</span><span class="n">gs_patch</span><span class="p">,</span> <span class="n">model_patch</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="n">system</span> <span class="o">=</span> <span class="n">get_system</span><span class="p">()</span>
     <span class="n">user</span> <span class="o">=</span> <span class="n">get_user</span><span class="p">(</span><span class="n">gs_patch</span><span class="p">,</span> <span class="n">model_patch</span><span class="p">)</span>
     <span class="n">response</span> <span class="o">=</span> <span class="n">get_response</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">user</span><span class="p">)</span>
@@ -48474,112 +48366,21 @@ back to the naive substring-judge dispatch.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Bash block: pick the MIRI invocation + flags, run miri.</p>
-<p>The cargo invocation (which package, which test-name filter,
-<code>--workspace</code> vs <code>--package</code>, etc.) always comes from
-<code>test_commands</code> — i.e. the spec in <code>constants/rust.py</code> — rewritten
-so cargo test → cargo +$__NIGHTLY_TC miri test. This keeps miri
-targeting the same scope as the regular test step, which is the
-only thing the dataset-curated F2P/P2P names refer to.</p>
-<p>Two judge paths govern only the MIRI flag selection (the
-<code>MIRIFLAGS=...</code> env var), never the cargo invocation:</p>
-<ul>
-<li>
-<p>When <code>llm_judge_json</code> is None (default), uses the naive
-    substring-scan judge: setup_repo greps the repo for "unsafe"
-    and "panic" markers in *.md files and writes
-    <code>.swebench_docs_{unsafe,panic}.txt</code>; the block reads those at
-    eval time and unions the corresponding slide-4 / slide-5 flag
-    sets into MIRIFLAGS.</p>
-</li>
-<li>
-<p>When <code>llm_judge_json</code> is a JudgeResult JSON string, the LLM
-    has already picked the flags. We inline them at codegen time
-    (no bash JSON parsing) so the resulting eval-script is
-    byte-identical between gold and prediction containers — that
-    byte-identity is what makes the differential meaningful.</p>
-</li>
-</ul>
-<p>Both paths emit START/END_MIRI_OUTPUT markers so the grader can
-locate this block in test_output.txt independent of the regular
-libtest log. <code>--no-fail-fast</code> is forced into the libtest harness
-so a single failing test doesn't short-circuit the rest.</p>
-
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">642</span>
-<span class="normal">643</span>
-<span class="normal">644</span>
-<span class="normal">645</span>
-<span class="normal">646</span>
-<span class="normal">647</span>
-<span class="normal">648</span>
-<span class="normal">649</span>
-<span class="normal">650</span>
-<span class="normal">651</span>
-<span class="normal">652</span>
-<span class="normal">653</span>
-<span class="normal">654</span>
-<span class="normal">655</span>
-<span class="normal">656</span>
-<span class="normal">657</span>
-<span class="normal">658</span>
-<span class="normal">659</span>
-<span class="normal">660</span>
-<span class="normal">661</span>
-<span class="normal">662</span>
-<span class="normal">663</span>
-<span class="normal">664</span>
-<span class="normal">665</span>
-<span class="normal">666</span>
-<span class="normal">667</span>
-<span class="normal">668</span>
-<span class="normal">669</span>
-<span class="normal">670</span>
-<span class="normal">671</span>
-<span class="normal">672</span>
-<span class="normal">673</span>
-<span class="normal">674</span>
-<span class="normal">675</span>
-<span class="normal">676</span>
-<span class="normal">677</span>
-<span class="normal">678</span>
-<span class="normal">679</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_miri_eval_block</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">420</span>
+<span class="normal">421</span>
+<span class="normal">422</span>
+<span class="normal">423</span>
+<span class="normal">424</span>
+<span class="normal">425</span>
+<span class="normal">426</span>
+<span class="normal">427</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_miri_eval_block</span><span class="p">(</span>
     <span class="n">test_commands</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">llm_judge_json</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Bash block: pick the MIRI invocation + flags, run miri.</span>
-
-<span class="sd">    The cargo invocation (which package, which test-name filter,</span>
-<span class="sd">    `--workspace` vs `--package`, etc.) always comes from</span>
-<span class="sd">    `test_commands` — i.e. the spec in `constants/rust.py` — rewritten</span>
-<span class="sd">    so cargo test → cargo +$__NIGHTLY_TC miri test. This keeps miri</span>
-<span class="sd">    targeting the same scope as the regular test step, which is the</span>
-<span class="sd">    only thing the dataset-curated F2P/P2P names refer to.</span>
-
-<span class="sd">    Two judge paths govern only the MIRI flag selection (the</span>
-<span class="sd">    `MIRIFLAGS=...` env var), never the cargo invocation:</span>
-
-<span class="sd">      - When `llm_judge_json` is None (default), uses the naive</span>
-<span class="sd">        substring-scan judge: setup_repo greps the repo for "unsafe"</span>
-<span class="sd">        and "panic" markers in *.md files and writes</span>
-<span class="sd">        `.swebench_docs_{unsafe,panic}.txt`; the block reads those at</span>
-<span class="sd">        eval time and unions the corresponding slide-4 / slide-5 flag</span>
-<span class="sd">        sets into MIRIFLAGS.</span>
-
-<span class="sd">      - When `llm_judge_json` is a JudgeResult JSON string, the LLM</span>
-<span class="sd">        has already picked the flags. We inline them at codegen time</span>
-<span class="sd">        (no bash JSON parsing) so the resulting eval-script is</span>
-<span class="sd">        byte-identical between gold and prediction containers — that</span>
-<span class="sd">        byte-identity is what makes the differential meaningful.</span>
-
-<span class="sd">    Both paths emit START/END_MIRI_OUTPUT markers so the grader can</span>
-<span class="sd">    locate this block in test_output.txt independent of the regular</span>
-<span class="sd">    libtest log. `--no-fail-fast` is forced into the libtest harness</span>
-<span class="sd">    so a single failing test doesn't short-circuit the rest.</span>
-<span class="sd">    """</span>
     <span class="k">if</span> <span class="n">llm_judge_json</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_make_miri_eval_block_llm</span><span class="p">(</span><span class="n">test_commands</span><span class="p">,</span> <span class="n">llm_judge_json</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_make_miri_eval_block_naive</span><span class="p">(</span><span class="n">test_commands</span><span class="p">)</span>
