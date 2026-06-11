@@ -490,7 +490,6 @@ AXUM_SPECS = {
     },
     "412": {
         "docker_specs": {"rust_version": "1.56"},
-        "pre_install": _write_cargo_lock_script("tokio-rs__axum-412.Cargo.lock"),
         "install": [
             "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
         ],
@@ -500,7 +499,6 @@ AXUM_SPECS = {
     },
     "3059": {
         "docker_specs": {"rust_version": "1.83"},
-        "pre_install": _write_cargo_lock_script("tokio-rs__axum-3059.Cargo.lock"),
         "install": [
             "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
         ],
@@ -510,7 +508,6 @@ AXUM_SPECS = {
     },
     "1189": {
         "docker_specs": {"rust_version": "1.62"},
-        "pre_install": _write_cargo_lock_script("tokio-rs__axum-1189.Cargo.lock"),
         "install": [
             "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
         ],
