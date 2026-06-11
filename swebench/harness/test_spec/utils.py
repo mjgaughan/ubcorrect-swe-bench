@@ -477,6 +477,7 @@ def _make_miri_eval_block_llm(
     if selected_tests:
         # Strip any existing libtest filters and replace with the LLM selection.
         # Use --exact so libtest treats each name as a full match.
+        cargo_part = miri_invocation.split(" -- ", 1)[0]
         miri_invocation = cargo_part + " -- --exact " + " ".join(selected_tests)
 
     # Prepend the always-on baseline flags (currently
