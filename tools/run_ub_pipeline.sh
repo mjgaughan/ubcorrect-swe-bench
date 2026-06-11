@@ -185,17 +185,28 @@ PY
         --predictions_path "$GOLD_PREDS" \
         --dataset_name "$DATASET_NAME" \
         --split "$SPLIT" \
-        --run_id "$GOLD_TAG" \
+        --run_id "$PATCH_TAG" \
         --max_workers "$MAX_WORKERS" \
         --cache_level env \
         --namespace "" \
         --ub_testing true \
         "${JUDGE_EXTRA_FLAGS[@]}" \
         --timeout "$TIMEOUT"
-    GOLD_RUN_ID="$GOLD_TAG"
+    GOLD_RUN_ID="$PATCH_TAG"
 else
     echo "[ub-pipeline] step 1/2: reusing existing gold run_id=$REUSE_GOLD"
     GOLD_RUN_ID="$REUSE_GOLD"
+    # Copy gold logs from the reused run into the patch run dir so the
+    # grader always finds them at logs/<patch_run_id>/gold/.
+    SRC_GOLD="logs/run_evaluation/${REUSE_GOLD}/gold"
+    DST_GOLD="logs/run_evaluation/${PATCH_TAG}/gold"
+    if [[ -d "$SRC_GOLD" ]]; then
+        echo "[ub-pipeline] copying gold logs from ${SRC_GOLD} -> ${DST_GOLD}"
+        mkdir -p "$(dirname "$DST_GOLD")"
+        cp -r "$SRC_GOLD" "$DST_GOLD"
+    else
+        echo "[ub-pipeline] WARNING: reused gold dir not found: ${SRC_GOLD}" >&2
+    fi
 fi
 
 # Step 2: predicted patches with --ub_baseline_run_id pointing at the gold run.
