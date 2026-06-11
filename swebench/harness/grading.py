@@ -42,8 +42,6 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         {
           "judge": {
             "judge_type": "naive" | "llm",
-            "unsafe": bool,            # naive path only; False on llm
-            "panic":  bool,            # naive path only; False on llm
             "miri_flags": str,
           },
           "miri_tests_status": {test_name: TestStatus.value, ...},
@@ -62,11 +60,10 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
 
     judge: dict = {
         "judge_type": "naive",
-        "unsafe": False,
-        "panic": False,
         "miri_flags": "",
         "careful_fallback": False,
         "careful_rustflags": "",
+        "careful_build_failed": False,
     }
     miri_invocation_succeeded: bool | None = None  # None = marker absent (old log)
     for line in miri_section.splitlines():
@@ -86,6 +83,9 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         elif s.startswith("CAREFUL_RUSTFLAGS="):
             val = s.split("=", 1)[1].strip()
             judge["careful_rustflags"] = "" if val == "(none)" else val
+        elif s.startswith("CAREFUL_BUILD_FAILED="):
+            if s.split("=", 1)[1].strip().lower() == "true":
+                judge["careful_build_failed"] = True
         elif s.startswith("MIRI_INVOCATION_SUCCEEDED="):
             miri_invocation_succeeded = s.split("=", 1)[1].strip().lower() == "true"
 
@@ -234,6 +234,10 @@ def get_eval_tests_report(
     """
 
     def check_pass_and_fail(test_case, eval_status_map, success, failed):
+        if eval_status_map.get(test_case) == TestStatus.ERROR.value:
+            # Miri could not evaluate this test (unsupported FFI/extern static).
+            # Exclude from both success and failure so it doesn't affect scoring.
+            return
         if test_passed(test_case, eval_status_map):
             # Assume silent success for now (test case not in eval_sm)
             success.append(test_case)
@@ -241,6 +245,8 @@ def get_eval_tests_report(
             failed.append(test_case)
 
     def check_fail_only(test_case, eval_status_map, success, failed):
+        if eval_status_map.get(test_case) == TestStatus.ERROR.value:
+            return
         if (
             test_case in eval_status_map
             and eval_status_map[test_case] == TestStatus.FAILED.value

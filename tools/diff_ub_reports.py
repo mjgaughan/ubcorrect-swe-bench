@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 """diff_ub_reports — bucket Miri outcomes into regressed/preserved/progressed.
 
-Designed to be the step-4 of the UB-testing pipeline (see the
-difftesting-implementation design doc). Reads two report.json files
-written by run_evaluation.py with --ub_testing on — one for the gold
-patch (S), one for the submitted patch (S') — and classifies every
-test that appears in either report's `ub_testing.miri_tests_status`
-into one of:
 
   regressed   — passed on S, failed on S'
   preserved   — passed on both, OR failed on both with the same status
@@ -30,22 +24,6 @@ Usage:
       --patch-run-dir logs/run_evaluation/<patch_run> \
       --output ub_diff_summary.json
 
-The whole-run mode emits a JSON of the form:
-
-  {
-    "<instance_id>": {
-      "regressed":   ["t1", "t2", ...],
-      "preserved":   [...],
-      "progressed":  [...],
-      "both_failed": [...],
-      "missing_in_gold":  [...],
-      "missing_in_patch": [...],
-      "judge": {"judge_type": "naive"|"llm", "unsafe": bool,
-                "panic": bool, "miri_flags": str},
-      "patch_fails_correctness": bool,   # |regressed| > 0
-    },
-    ...
-  }
 """
 from __future__ import annotations
 

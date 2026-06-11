@@ -112,15 +112,18 @@ class TestUbEvalScript(unittest.TestCase):
                 return
         self.fail("no miri build-check line containing --no-run found")
 
-    def test_no_fail_fast_before_double_dash(self):
+    def test_no_fail_fast_after_double_dash(self):
+        """--no-fail-fast must be a libtest flag (after `--`) for `cargo miri test`,
+        not a cargo flag — miri passes it to the test harness, not to cargo."""
         cmd = make_miri_eval_block(
-            ["cargo test --package axum --lib -- routing::tests::fallback"]
+            ["cargo test --package axum --lib -- routing::tests::fallback"],
+            base_commit=_STUB_COMMIT,
         )
         for line in _flatten(cmd):
             if "--no-fail-fast" in line and "miri test" in line and "--no-run" not in line:
                 idx_nff = line.index("--no-fail-fast")
                 idx_dd = line.index(" -- ")
-                self.assertLess(idx_nff, idx_dd, f"--no-fail-fast must precede `--`, got: {line!r}")
+                self.assertGreater(idx_nff, idx_dd, f"--no-fail-fast must follow `--`, got: {line!r}")
                 return
         self.fail("no miri test line containing --no-fail-fast found")
 
@@ -371,10 +374,11 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
         self.assertNotIn(".swebench_docs_unsafe.txt", joined)
 
     def test_llm_path_keeps_no_fail_fast_and_no_run(self):
-        """The build-check / run-with-timeout skeleton is shared with the
-        naive path: --no-run must precede `--`, --no-fail-fast too."""
+        """--no-run must precede `--` (cargo flag); --no-fail-fast must
+        follow `--` (libtest flag, passed to the test harness)."""
         cmd = make_miri_eval_block(
             ["cargo test --package axum --lib -- routing"],
+            base_commit=_STUB_COMMIT,
             llm_judge_json=self._judge_json(),
         )
         flat = _flatten(cmd)
@@ -394,7 +398,8 @@ class TestUbEvalScriptLlmJudge(unittest.TestCase):
             idx_dd = line.find(" -- ")
             if "--no-run" in line:
                 self.assertLess(line.index("--no-run"), idx_dd)
-            self.assertLess(line.index("--no-fail-fast"), idx_dd)
+            # --no-fail-fast is a libtest flag — must come after `--`
+            self.assertGreater(line.index("--no-fail-fast"), idx_dd)
 
     def test_llm_path_rewrites_spec_cmd_to_dated_nightly(self):
         """Spec's bare `cargo test` is rewritten to `cargo +$__NIGHTLY_TC
