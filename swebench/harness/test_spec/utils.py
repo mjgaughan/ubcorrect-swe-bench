@@ -605,13 +605,14 @@ def _build_miri_runner_block(
         # headers ("PASS/FAIL/SKIP [ t] (n/m) bin test"). Nextest also reprints FAIL
         # lines in a trailing Summary block — stop counting at "Summary [" to avoid
         # double-counting.
-        '__MIRI_OUTCOMES=$(sed "/^[[:space:]]*Summary \\[/q" "$__MIRI_RUN_LOG" | grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])|^[[:space:]]*(PASS|FAIL|SKIP)[[:space:]]+\\[[0-9 .:]+\\][[:space:]]+\\([0-9]+/[0-9]+\\)" 2>/dev/null || echo 0)',
-        '__MIRI_EXIT_CODE_FAILS=$(grep -cF "(test failed with exit code 1)" "$__MIRI_RUN_LOG" 2>/dev/null || echo 0)',
+        '__MIRI_OUTCOMES=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])|^[[:space:]]*(PASS|FAIL|SKIP)[[:space:]]+\\[[0-9 .:]+\\][[:space:]]+\\([0-9]+/[0-9]+\\)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
+        '__MIRI_EXIT_CODE_ERROR=$(grep -cF "(test failed with exit code 1)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
+        'if grep -qF "error: creating test list failed" "$__MIRI_RUN_LOG" 2>/dev/null; then SWEBENCH_FORCE_CAREFUL=1; fi',
         'echo "MIRI_OUTCOME_COUNT=$__MIRI_OUTCOMES"',
-        'echo "MIRI_EXIT_CODE_FAIL_COUNT=$__MIRI_EXIT_CODE_FAILS"',
+        'echo "MIRI_EXIT_CODE_FAIL_COUNT=$__MIRI_EXIT_CODE_ERROR"',
         'if [ "${__MIRI_OUTCOMES:-0}" -ge 3 ]; then echo "MIRI_INVOCATION_SUCCEEDED=true"; else echo "MIRI_INVOCATION_SUCCEEDED=false"; fi',
-        'if [ "${__MIRI_OUTCOMES:-0}" -lt 3 ] || [ "${__MIRI_EXIT_CODE_FAILS:-0}" -gt "$((${__MIRI_OUTCOMES:-0} - 3))" ] || [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then',
-        '  echo "[miri] outcomes=$__MIRI_OUTCOMES miri-abort-exits=$__MIRI_EXIT_CODE_FAILS; falling back to cargo-careful"',
+        'if [ "${__MIRI_OUTCOMES:-0}" -lt 3 ] || [ "${__MIRI_EXIT_CODE_ERROR:-0}" -gt "$((${__MIRI_OUTCOMES:-0} - 3))" ] || [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then',
+        '  echo "[miri] outcomes=$__MIRI_OUTCOMES miri-abort-exits=$__MIRI_EXIT_CODE_ERROR; falling back to cargo-careful"',
         '  echo "CAREFUL_FALLBACK=true"',
         # Install cargo-careful if not present. `cargo install` is
         # idempotent (no-op when already at the required version) and
