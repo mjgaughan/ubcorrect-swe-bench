@@ -553,5 +553,118 @@ class TestUbLogEvalLlmMarker(unittest.TestCase):
         self.assertFalse(result["judge"]["panic"])
 
 
+# ----------------------------------------------------------------------
+# Fallback presentation (ask b): legible banners in test_output and a
+# structured ub_summary in the report.
+
+class TestUbFallbackPresentation(unittest.TestCase):
+    def _write_log(self, body: str) -> str:
+        import tempfile
+        f = tempfile.NamedTemporaryFile(mode="w", suffix=".log", delete=False)
+        f.write(body)
+        f.close()
+        return f.name
+
+    def _fake_spec(self):
+        class _S:
+            repo = "uutils/coreutils"
+            instance_id = "uutils__coreutils-6377"
+            FAIL_TO_PASS: list = []
+            PASS_TO_PASS: list = []
+        return _S()
+
+    # --- eval-script banners --------------------------------------------
+
+    def test_eval_script_emits_section_banners(self):
+        """The generated bash must emit human-readable section banners so
+        a reader can separate the MIRI run from the cargo-careful run."""
+        cmd = make_miri_eval_block(["cargo test --no-fail-fast"])
+        joined = "\n".join(cmd)
+        self.assertIn("MIRI RUN", joined)
+        self.assertIn("CARGO-CAREFUL FALLBACK", joined)
+        self.assertIn("CARGO-CAREFUL RUN", joined)
+        self.assertIn("MIRI SUMMARY", joined)
+        # A machine-parseable reason marker for the report.
+        self.assertIn("CAREFUL_FALLBACK_REASON=", joined)
+
+    # --- report ub_summary ----------------------------------------------
+
+    def test_ub_summary_tool_miri_when_no_fallback(self):
+        from swebench.harness.grading import get_ub_log_eval
+        from swebench.harness.constants import START_MIRI_OUTPUT, END_MIRI_OUTPUT
+        log_body = "\n".join([
+            f": '{START_MIRI_OUTPUT}'",
+            "MIRI_FLAGS_RESOLVED=-Zmiri-disable-isolation",
+            "MIRI_OUTCOME_COUNT=4",
+            "MIRI_EXIT_CODE_FAIL_COUNT=0",
+            "MIRI_INVOCATION_SUCCEEDED=true",
+            "test test_cp::a ... ok",
+            "test test_cp::b ... ok",
+            "test test_cp::c ... ok",
+            "test test_cp::d ... FAILED",
+            "test result: FAILED. 3 passed; 1 failed",
+            f": '{END_MIRI_OUTPUT}'",
+        ])
+        result = get_ub_log_eval(self._fake_spec(), self._write_log(log_body))
+        summ = result["ub_summary"]
+        self.assertEqual(summ["tool"], "miri")
+        self.assertFalse(summ["careful_fallback"])
+        self.assertEqual(summ["n_total"], 4)
+        self.assertEqual(summ["n_passed"], 3)
+        self.assertEqual(summ["n_failed"], 1)
+        self.assertIn("miri:", summ["text"])
+
+    def test_ub_summary_tool_careful_on_fallback(self):
+        from swebench.harness.grading import get_ub_log_eval
+        from swebench.harness.constants import START_MIRI_OUTPUT, END_MIRI_OUTPUT
+        log_body = "\n".join([
+            f": '{START_MIRI_OUTPUT}'",
+            "MIRI_FLAGS_RESOLVED=-Zmiri-disable-isolation",
+            "test test_cp::a ... error: unsupported operation",
+            "MIRI_OUTCOME_COUNT=1",
+            "MIRI_EXIT_CODE_FAIL_COUNT=1",
+            "MIRI_INVOCATION_SUCCEEDED=false",
+            "CAREFUL_FALLBACK=true",
+            "CAREFUL_FALLBACK_REASON=miri produced too few parseable outcomes (1 < 3)",
+            "running 3 tests",
+            "test test_cp::a ... ok",
+            "test test_cp::b ... ok",
+            "test test_cp::c ... FAILED",
+            "test result: FAILED. 2 passed; 1 failed",
+            f": '{END_MIRI_OUTPUT}'",
+        ])
+        result = get_ub_log_eval(self._fake_spec(), self._write_log(log_body))
+        summ = result["ub_summary"]
+        self.assertEqual(summ["tool"], "careful")
+        self.assertTrue(summ["careful_fallback"])
+        self.assertEqual(summ["miri_outcomes"], 1)
+        self.assertEqual(summ["miri_aborts"], 1)
+        self.assertIn("too few parseable", summ["careful_reason"])
+        self.assertIn("cargo-careful", summ["text"])
+        # careful's verdicts are authoritative
+        self.assertEqual(summ["n_total"], 3)
+
+    def test_ub_summary_tool_none_when_careful_build_failed(self):
+        from swebench.harness.grading import get_ub_log_eval
+        from swebench.harness.constants import START_MIRI_OUTPUT, END_MIRI_OUTPUT
+        log_body = "\n".join([
+            f": '{START_MIRI_OUTPUT}'",
+            "MIRI_OUTCOME_COUNT=0",
+            "MIRI_EXIT_CODE_FAIL_COUNT=0",
+            "MIRI_INVOCATION_SUCCEEDED=false",
+            "CAREFUL_FALLBACK=true",
+            "CAREFUL_FALLBACK_REASON=miri could not build a test list",
+            "error[E0432]: unresolved import",
+            "CAREFUL_BUILD_FAILED=true",
+            f": '{END_MIRI_OUTPUT}'",
+        ])
+        result = get_ub_log_eval(self._fake_spec(), self._write_log(log_body))
+        summ = result["ub_summary"]
+        self.assertEqual(summ["tool"], "none")
+        self.assertTrue(summ["careful_build_failed"])
+        self.assertEqual(summ["n_total"], 0)
+        self.assertIn("failed", summ["text"].lower())
+
+
 if __name__ == "__main__":
     unittest.main()

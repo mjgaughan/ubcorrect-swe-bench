@@ -52,6 +52,10 @@ def make_run_report(
     empty_patch_ids = set()
     # instances where both miri and cargo-careful failed to produce results
     miri_and_careful_build_failed_ids = set()
+    # UB tool provenance + one-line per-instance summaries (ask b: make
+    # the fallback story legible without grepping test_output.txt).
+    ub_tool_counts = {"miri": 0, "careful": 0, "none": 0}
+    ub_instance_summaries: dict[str, str] = {}
 
     # iterate through dataset and check if the instance has been run
     for instance in full_dataset:
@@ -91,6 +95,11 @@ def make_run_report(
                     and ub.get("judge", {}).get("careful_build_failed", False)
                 ):
                     miri_and_careful_build_failed_ids.add(instance_id)
+                ub_sum = ub.get("ub_summary")
+                if ub_sum:
+                    tool = ub_sum.get("tool", "none")
+                    ub_tool_counts[tool] = ub_tool_counts.get(tool, 0) + 1
+                    ub_instance_summaries[instance_id] = ub_sum.get("text", "")
             except (json.JSONDecodeError, KeyError):
                 # If the report file is not valid JSON or missing keys, treat as error
                 error_ids.add(instance_id)
@@ -144,6 +153,25 @@ def make_run_report(
         print(f"Unstopped containers: {len(unstopped_containers)}")
         print(f"Unremoved images: {len(unremoved_images)}")
 
+    # UB-testing provenance roll-up. Makes the miri-vs-careful split and
+    # any build failures visible at the end of a run instead of buried in
+    # per-instance test_output.txt.
+    if ub_instance_summaries:
+        n_miri = ub_tool_counts.get("miri", 0)
+        n_careful = ub_tool_counts.get("careful", 0)
+        n_none = ub_tool_counts.get("none", 0)
+        print(
+            f"UB testing: {len(ub_instance_summaries)} instance(s) — "
+            f"miri={n_miri}, cargo-careful fallback={n_careful}, no-results={n_none}"
+        )
+        if miri_and_careful_build_failed_ids:
+            print(
+                f"  ! {len(miri_and_careful_build_failed_ids)} instance(s) where "
+                f"both miri and cargo-careful failed to build/run"
+            )
+        for iid in sorted(ub_instance_summaries):
+            print(f"  - {iid}: {ub_instance_summaries[iid]}")
+
     # write report to file
     report = {
         "total_instances": len(full_dataset),
@@ -164,6 +192,13 @@ def make_run_report(
         "miri_and_careful_build_failed_ids": sorted(miri_and_careful_build_failed_ids),
         "schema_version": 2,
     }
+
+    # UB tool provenance: how many instances' UB verdicts came from miri
+    # directly vs the cargo-careful fallback vs neither, plus the per-
+    # instance one-line summaries.
+    if ub_instance_summaries:
+        report["ub_tool_counts"] = ub_tool_counts
+        report["ub_instance_summaries"] = dict(sorted(ub_instance_summaries.items()))
 
     # UB-testing roll-up: if a gold baseline run_id was supplied, for each
     # instance whose patch-side report includes a `ub_testing` block, look

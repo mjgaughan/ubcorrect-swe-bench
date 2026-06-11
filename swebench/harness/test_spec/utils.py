@@ -222,12 +222,27 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             f"apt-get install -y {' '.join(specs['apt-pkgs'])}",
         ]
     if ub_testing:
+        # Pre-bake the whole MIRI + cargo-careful toolchain into the env
+        # image. The env image is built once and shared across every
+        # instance that uses it, so doing the slow `cargo install`s here
+        # (nextest ~1-2 min, careful ~1-2 min) means each eval container
+        # finds the binaries already on PATH and skips the install. Before
+        # this, cargo-careful was installed lazily inside every container
+        # that hit the fallback — the single biggest per-instance time
+        # sink in a run dominated by fallbacks.
         reqs_commands += [
             "rustup set auto-self-update disable || true",
             "rustup toolchain install nightly --profile minimal --no-self-update",
             "rustup component add miri --toolchain nightly",
+            # rust-src is needed by cargo-careful (it rebuilds the stdlib).
+            "rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true",
+            # nextest needs Rust 1.91+ to *build*; install via a dedicated
+            # 1.91 toolchain. The resulting binary is toolchain-independent.
             "rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true",
             "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
+            # cargo-careful runs under plain nightly (matches the eval
+            # script's `cargo +nightly careful test`). Pre-bake it too.
+            "cargo +nightly install cargo-careful --quiet 2>&1 | tail -5 || true",
         ]
     return reqs_commands
 
@@ -374,44 +389,63 @@ def _build_miri_runner_block(
         careful_run_cmd = f"env RUSTFLAGS={careful_rustflags} {careful_invocation}"
     else:
         careful_run_cmd = careful_invocation
+    # Banner helpers. These are pure echoes — they don't change any of
+    # the machine-parsed markers (MIRI_OUTCOME_COUNT=, CAREFUL_FALLBACK=,
+    # etc.) that grading.get_ub_log_eval depends on. Their only job is to
+    # make test_output.txt legible: when the fallback fires, a human can
+    # see exactly where the MIRI run ended, why careful was triggered,
+    # and where careful's results begin/end — instead of miri's abort
+    # spew and careful's libtest output running together.
     return [
         # `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
-        # 1h; override via env). 
+        # 1h; override via env).
         ': "${MIRI_TIMEOUT_SEC:=3600}"',
         '__MIRI_RUN_LOG=$(mktemp -t miri_run.XXXXXX.log)',
-        # Install cargo-nextest on demand; requires Rust 1.91+ to build so
-        # install via a minimal 1.91 toolchain rather than the pinned repo toolchain.
+        # Install cargo-nextest on demand only if the env image didn't
+        # already pre-bake it (it does — see make_env_script_list_common).
+        # Requires Rust 1.91+ to build, hence the dedicated 1.91 toolchain.
         'if ! command -v cargo-nextest >/dev/null 2>&1; then',
-        '  echo "[miri] installing cargo-nextest"',
+        '  echo "[miri] cargo-nextest not pre-baked in env image; installing on demand"',
         '  rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true',
         '  cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo "[miri] WARNING: cargo-nextest install failed"',
         'fi',
-        'echo "[miri] running tests (timeout=${MIRI_TIMEOUT_SEC}s) with $__NIGHTLY_TC"',
+        'echo "========== [ub] MIRI RUN (miri nextest, tc=$__NIGHTLY_TC, timeout=${MIRI_TIMEOUT_SEC}s) =========="',
         # `|| true` because timeout exits 124 on kill and miri exits non-
-        # zero on any UB hit 
+        # zero on any UB hit
         f'timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_invocation} 2>&1 | tee "$__MIRI_RUN_LOG" || true',
         # parsing miri outcomes on both nextest and the normal cargo test output
         '__MIRI_OUTCOMES=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])|^[[:space:]]*(PASS|FAIL|SKIP)[[:space:]]+\\[[0-9 .:]+\\][[:space:]]+\\([0-9]+/[0-9]+\\)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
         '__MIRI_EXIT_CODE_ERROR=$(grep -cF "(test failed with exit code 1)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
         'if grep -qF "error: creating test list failed" "$__MIRI_RUN_LOG" 2>/dev/null; then SWEBENCH_FORCE_CAREFUL=1; fi',
+        # Machine-parsed markers (grading reads these).
         'echo "MIRI_OUTCOME_COUNT=$__MIRI_OUTCOMES"',
         'echo "MIRI_EXIT_CODE_FAIL_COUNT=$__MIRI_EXIT_CODE_ERROR"',
         'if [ "${__MIRI_OUTCOMES:-0}" -ge 3 ]; then echo "MIRI_INVOCATION_SUCCEEDED=true"; else echo "MIRI_INVOCATION_SUCCEEDED=false"; fi',
-        # if MIRI run fails, has too many errors, or directed -- run cargo careful as backup 
+        # Human-readable one-line verdict for the MIRI run.
+        'echo "---------- [ub] MIRI SUMMARY: parsed=$__MIRI_OUTCOMES outcome(s), abort-exits=$__MIRI_EXIT_CODE_ERROR (fallback threshold: <3 parsed or aborts>=parsed-2) ----------"',
+        # if MIRI run fails, has too many errors, or directed -- run cargo careful as backup
         'if [ "${__MIRI_OUTCOMES:-0}" -lt 3 ] || [ "${__MIRI_EXIT_CODE_ERROR:-0}" -gt "$((${__MIRI_OUTCOMES:-0} - 3))" ] || [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then',
-        '  echo "[miri] outcomes=$__MIRI_OUTCOMES miri-abort-exits=$__MIRI_EXIT_CODE_ERROR; falling back to cargo-careful"',
+        # Spell out the trigger so the reader knows WHY careful ran.
+        '  if [ "${SWEBENCH_FORCE_CAREFUL:-0}" = "1" ]; then __CAREFUL_REASON="miri could not build a test list"; '
+        'elif [ "${__MIRI_OUTCOMES:-0}" -lt 3 ]; then __CAREFUL_REASON="miri produced too few parseable outcomes ($__MIRI_OUTCOMES < 3)"; '
+        'else __CAREFUL_REASON="too many miri aborts ($__MIRI_EXIT_CODE_ERROR of $__MIRI_OUTCOMES)"; fi',
+        '  echo "========== [ub] CARGO-CAREFUL FALLBACK: $__CAREFUL_REASON =========="',
         '  echo "CAREFUL_FALLBACK=true"',
-        # Install cargo-careful if not present. 
+        f'  echo "CAREFUL_FALLBACK_REASON=$__CAREFUL_REASON"',
+        # Install cargo-careful if the env image didn't pre-bake it.
         '  if ! command -v cargo-careful >/dev/null 2>&1; then',
-        '    echo "[careful] installing cargo-careful"',
+        '    echo "[careful] cargo-careful not pre-baked in env image; installing on demand"',
         '    rustup toolchain install nightly --profile minimal --no-self-update 2>&1 | tail -5 || true',
         '    cargo +nightly install cargo-careful --quiet 2>&1 | tail -10 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
         '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
-        f'  echo "[careful] running tests via cargo-careful (timeout=${{MIRI_TIMEOUT_SEC}}s)"',
+        f'  echo "---------- [ub] CARGO-CAREFUL RUN (tc=nightly, timeout=${{MIRI_TIMEOUT_SEC}}s) ----------"',
         f'  _careful_exit=0; timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 || _careful_exit=$?',
         '  if [ "$_careful_exit" -ne 0 ] && [ "$_careful_exit" -ne 124 ]; then echo "CAREFUL_BUILD_FAILED=true"; fi',
+        '  echo "========== [ub] CARGO-CAREFUL DONE (exit=$_careful_exit) =========="',
+        'else',
+        '  echo "========== [ub] MIRI OK; no cargo-careful fallback =========="',
         'fi',
         'rm -f "$__MIRI_RUN_LOG"',
     ]
