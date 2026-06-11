@@ -300,6 +300,7 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             "rustup set auto-self-update disable || true",
             "rustup toolchain install nightly --profile minimal --no-self-update",
             "rustup component add miri --toolchain nightly",
+            "cargo install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
         ]
     return reqs_commands
 
@@ -463,12 +464,12 @@ _NIGHTLY_TOOLCHAIN_SETUP = [
 
 
 def _rewrite_cargo_test_to_miri(base: str) -> str:
-    """Rewrite `cargo test ...` -> `cargo +$__NIGHTLY_TC miri test ...`,
+    """Rewrite `cargo test ...` -> `cargo +$__NIGHTLY_TC miri nextest run ...`,
     preserving leading env prefixes like `RUSTFLAGS=-Awarnings`.
     """
     if base.lstrip().startswith("cargo test"):
-        return "cargo +$__NIGHTLY_TC miri test " + base.split("cargo test", 1)[1].lstrip()
-    return base.replace("cargo test", "cargo +$__NIGHTLY_TC miri test", 1)
+        return "cargo +$__NIGHTLY_TC miri nextest run " + base.split("cargo test", 1)[1].lstrip()
+    return base.replace("cargo test", "cargo +$__NIGHTLY_TC miri nextest run", 1)
 
 
 def _insert_cargo_flag(cmd: str, flag: str) -> str:
@@ -536,7 +537,7 @@ def _build_miri_runner_block(
     # support in its deps), so we also run it under `nightly` — cargo-careful
     # rebuilds the stdlib from rust-src and needs the toolchain it was built
     # with, not the older pinned dated nightly used for miri.
-    careful_invocation = miri_invocation.replace(" miri test", " careful test", 1)
+    careful_invocation = miri_invocation.replace(" miri nextest run", " careful test", 1)
     # cargo-careful is installed under plain `nightly` (needed for edition2024
     # in its deps), so run it under the same toolchain — not the older pinned
     # $__NIGHTLY_TC which may lack library/Cargo.toml for the sysroot build.
