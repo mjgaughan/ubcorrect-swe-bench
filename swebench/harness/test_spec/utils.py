@@ -413,8 +413,9 @@ def _build_miri_runner_block(
         # zero on any UB hit
         f'timeout "${{MIRI_TIMEOUT_SEC}}" env MIRIFLAGS={miri_flags_expr} {miri_invocation} 2>&1 | tee "$__MIRI_RUN_LOG" || true',
         # parsing miri outcomes on both nextest and the normal cargo test output
-        '__MIRI_OUTCOMES=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])|^[[:space:]]*(PASS|FAIL|SKIP)[[:space:]]+\\[[0-9 .:]+\\][[:space:]]+\\([0-9]+/[0-9]+\\)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
-        '__MIRI_EXIT_CODE_ERROR=$(grep -cF "(test failed with exit code 1)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
+        # Count nextest run-phase headers only (before the Summary block which reprints FAILs).
+        '__MIRI_OUTCOMES=$(awk "/^[[:space:]]*(PASS|FAIL|SKIP)[[:space:]]+\\[/{if(in_summary)next; count++} /^[[:space:]]*Summary[[:space:]]+\\[/{in_summary=1} END{print count+0}" "$__MIRI_RUN_LOG" 2>/dev/null || echo 0)',
+        '__MIRI_EXIT_CODE_ERROR=$(grep -cF "(error: aborting due to)" "$__MIRI_RUN_LOG" 2>/dev/null; true)',
         'if grep -qF "error: creating test list failed" "$__MIRI_RUN_LOG" 2>/dev/null; then SWEBENCH_FORCE_CAREFUL=1; fi',
         # Machine-parsed markers (grading reads these).
         'echo "MIRI_OUTCOME_COUNT=$__MIRI_OUTCOMES"',
