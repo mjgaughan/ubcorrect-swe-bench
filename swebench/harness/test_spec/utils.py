@@ -434,9 +434,8 @@ def _build_miri_runner_block(
         f'  echo "CAREFUL_FALLBACK_REASON=$__CAREFUL_REASON"',
         # Install cargo-careful if the env image didn't pre-bake it.
         '  if ! command -v cargo-careful >/dev/null 2>&1; then',
-        '    echo "[careful] cargo-careful not pre-baked in env image; installing on demand"',
-        '    rustup toolchain install nightly --profile minimal --no-self-update 2>&1 | tail -5 || true',
-        '    cargo +nightly install cargo-careful --quiet 2>&1 | tail -10 || echo "[careful] WARNING: cargo-careful install failed"',
+        '    echo "[careful] installing cargo-careful"',
+        '    cargo install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
         '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
