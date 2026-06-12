@@ -45171,7 +45171,7 @@ read and edited without navigating the orchestration logic.</p>
   </span>
 
 </h6>
-<div class="doc-signature highlight"><pre><span></span><code><span class="n">MIRI_FLAGS</span><span class="p">:</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'-Zmiri-strict-provenance'</span><span class="p">,</span> <span class="s1">'-Zmiri-symbolic-alignment-check'</span><span class="p">,</span> <span class="s1">'-Zmiri-tree-borrows'</span><span class="p">,</span> <span class="s1">'-Zmiri-deterministic-concurrency'</span><span class="p">,</span> <span class="s1">'-Zmiri-preemption-rate=&lt;rate&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-num-cpus=&lt;num&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-seed=&lt;num&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-many-seeds=&lt;from&gt;..&lt;to&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-permissive-provenance'</span><span class="p">,</span> <span class="s1">'-Zmiri-address-reuse-rate=&lt;rate&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-address-reuse-cross-thread-rate=&lt;rate&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-compare-exchange-weak-failure-rate=&lt;rate&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-track-alloc-accesses'</span><span class="p">,</span> <span class="s1">'-Zmiri-track-alloc-id=&lt;id&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-track-pointer-tag=&lt;tag&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-track-weak-memory-loads'</span><span class="p">,</span> <span class="s1">'-Zmiri-isolation-error=warn'</span><span class="p">,</span> <span class="s1">'-Zmiri-report-progress=&lt;blocks&gt;'</span><span class="p">,</span> <span class="s1">'-Zmiri-backtrace=&lt;0|1|full&gt;'</span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">MIRI_FLAGS</span><span class="p">:</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'-Zmiri-strict-provenance'</span><span class="p">,</span> <span class="s1">'-Zmiri-symbolic-alignment-check'</span><span class="p">,</span> <span class="s1">'-Zmiri-tree-borrows'</span><span class="p">,</span> <span class="s1">'-Zmiri-deterministic-concurrency'</span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -45221,8 +45221,8 @@ read and edited without navigating the orchestration logic.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">231</span>
-<span class="normal">232</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_system_prompt</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">216</span>
+<span class="normal">217</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_system_prompt</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="k">return</span> <span class="n">_SYSTEM</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">flags</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">MIRI_FLAGS</span><span class="p">))</span>
 </code></pre></div></td></tr></tbody></table></div>
             </details>
@@ -45246,7 +45246,22 @@ read and edited without navigating the orchestration logic.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">235</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
 <span class="normal">236</span>
 <span class="normal">237</span>
 <span class="normal">238</span>
@@ -45256,22 +45271,7 @@ read and edited without navigating the orchestration logic.</p>
 <span class="normal">242</span>
 <span class="normal">243</span>
 <span class="normal">244</span>
-<span class="normal">245</span>
-<span class="normal">246</span>
-<span class="normal">247</span>
-<span class="normal">248</span>
-<span class="normal">249</span>
-<span class="normal">250</span>
-<span class="normal">251</span>
-<span class="normal">252</span>
-<span class="normal">253</span>
-<span class="normal">254</span>
-<span class="normal">255</span>
-<span class="normal">256</span>
-<span class="normal">257</span>
-<span class="normal">258</span>
-<span class="normal">259</span>
-<span class="normal">260</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_user_prompt</span><span class="p">(</span>
+<span class="normal">245</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_user_prompt</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">instance_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">repo</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -45319,8 +45319,8 @@ read and edited without navigating the orchestration logic.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">263</span>
-<span class="normal">264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_careful_system_prompt</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">248</span>
+<span class="normal">249</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_careful_system_prompt</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="k">return</span> <span class="n">_CAREFUL_SYSTEM</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">flags</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">  "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">CAREFUL_FLAGS</span><span class="p">))</span>
 </code></pre></div></td></tr></tbody></table></div>
             </details>
@@ -45344,21 +45344,21 @@ read and edited without navigating the orchestration logic.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">267</span>
-<span class="normal">268</span>
-<span class="normal">269</span>
-<span class="normal">270</span>
-<span class="normal">271</span>
-<span class="normal">272</span>
-<span class="normal">273</span>
-<span class="normal">274</span>
-<span class="normal">275</span>
-<span class="normal">276</span>
-<span class="normal">277</span>
-<span class="normal">278</span>
-<span class="normal">279</span>
-<span class="normal">280</span>
-<span class="normal">281</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_careful_user_prompt</span><span class="p">(</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">render_careful_user_prompt</span><span class="p">(</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">instance_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">repo</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -45398,23 +45398,23 @@ out of a structured LLM response.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">286</span>
-<span class="normal">287</span>
-<span class="normal">288</span>
-<span class="normal">289</span>
-<span class="normal">290</span>
-<span class="normal">291</span>
-<span class="normal">292</span>
-<span class="normal">293</span>
-<span class="normal">294</span>
-<span class="normal">295</span>
-<span class="normal">296</span>
-<span class="normal">297</span>
-<span class="normal">298</span>
-<span class="normal">299</span>
-<span class="normal">300</span>
-<span class="normal">301</span>
-<span class="normal">302</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">parse_response</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">parse_response</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
 <span class="w">    </span><span class="sd">"""Pull MIRI_FLAGS / MIRI_COMMAND / RATIONALE / SELECTED_F2P / SELECTED_P2P</span>
 <span class="sd">    out of a structured LLM response.</span>
 <span class="sd">    """</span>
@@ -45455,21 +45455,21 @@ out of a structured LLM response.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">311</span>
-<span class="normal">312</span>
-<span class="normal">313</span>
-<span class="normal">314</span>
-<span class="normal">315</span>
-<span class="normal">316</span>
-<span class="normal">317</span>
-<span class="normal">318</span>
-<span class="normal">319</span>
-<span class="normal">320</span>
-<span class="normal">321</span>
-<span class="normal">322</span>
-<span class="normal">323</span>
-<span class="normal">324</span>
-<span class="normal">325</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">parse_careful_response</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">]:</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span>
+<span class="normal">309</span>
+<span class="normal">310</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">parse_careful_response</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Parse CAREFUL_FLAGS and CAREFUL_RATIONALE from an LLM response."""</span>
     <span class="n">flags_m</span> <span class="o">=</span> <span class="n">_CAREFUL_FLAGS_RE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
     <span class="n">rat_m</span> <span class="o">=</span> <span class="n">_CAREFUL_RATIONALE_RE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
@@ -45511,7 +45511,22 @@ delete the clone.  Returns <code>"(none found)"</code> on any failure.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/llm_prompts.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">370</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">355</span>
+<span class="normal">356</span>
+<span class="normal">357</span>
+<span class="normal">358</span>
+<span class="normal">359</span>
+<span class="normal">360</span>
+<span class="normal">361</span>
+<span class="normal">362</span>
+<span class="normal">363</span>
+<span class="normal">364</span>
+<span class="normal">365</span>
+<span class="normal">366</span>
+<span class="normal">367</span>
+<span class="normal">368</span>
+<span class="normal">369</span>
+<span class="normal">370</span>
 <span class="normal">371</span>
 <span class="normal">372</span>
 <span class="normal">373</span>
@@ -45540,22 +45555,7 @@ delete the clone.  Returns <code>"(none found)"</code> on any failure.</p>
 <span class="normal">396</span>
 <span class="normal">397</span>
 <span class="normal">398</span>
-<span class="normal">399</span>
-<span class="normal">400</span>
-<span class="normal">401</span>
-<span class="normal">402</span>
-<span class="normal">403</span>
-<span class="normal">404</span>
-<span class="normal">405</span>
-<span class="normal">406</span>
-<span class="normal">407</span>
-<span class="normal">408</span>
-<span class="normal">409</span>
-<span class="normal">410</span>
-<span class="normal">411</span>
-<span class="normal">412</span>
-<span class="normal">413</span>
-<span class="normal">414</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_project_docs</span><span class="p">(</span><span class="n">repo</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="normal">399</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">load_project_docs</span><span class="p">(</span><span class="n">repo</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Shallow-clone *repo* at *base_commit* into a temp dir, search for</span>
 <span class="sd">    recognised coding-doc files, return their concatenated text, then</span>
 <span class="sd">    delete the clone.  Returns ``"(none found)"`` on any failure.</span>
@@ -48375,8 +48375,7 @@ images periodically.</p>
 <span class="normal">241</span>
 <span class="normal">242</span>
 <span class="normal">243</span>
-<span class="normal">244</span>
-<span class="normal">245</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="normal">244</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_env_script_list_common</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
     <span class="n">reqs_commands</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">if</span> <span class="s2">"apt-pkgs"</span> <span class="ow">in</span> <span class="n">specs</span><span class="p">:</span>
         <span class="n">reqs_commands</span> <span class="o">+=</span> <span class="p">[</span>
@@ -48401,8 +48400,7 @@ images periodically.</p>
             <span class="s2">"rustup toolchain install 1.91 --profile minimal --no-self-update 2&gt;&amp;1 | tail -3 || true"</span><span class="p">,</span>
             <span class="s2">"cargo +1.91 install cargo-nextest --locked --quiet 2&gt;&amp;1 | tail -5 || echo '[nextest] WARNING: cargo-nextest install failed'"</span><span class="p">,</span>
             <span class="s1">'cargo +1.91 install cargo-careful --quiet 2&gt;&amp;1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"'</span><span class="p">,</span>
-            <span class="c1"># rust-src is needed by cargo-careful (it rebuilds the stdlib).</span>
-            <span class="s2">"rustup component add rust-src --toolchain nightly 2&gt;&amp;1 | tail -3 || true"</span><span class="p">,</span>
+
         <span class="p">]</span>
     <span class="k">return</span> <span class="n">reqs_commands</span>
 </code></pre></div></td></tr></tbody></table></div>
@@ -48429,7 +48427,8 @@ images periodically.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">248</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">247</span>
+<span class="normal">248</span>
 <span class="normal">249</span>
 <span class="normal">250</span>
 <span class="normal">251</span>
@@ -48476,8 +48475,7 @@ images periodically.</p>
 <span class="normal">292</span>
 <span class="normal">293</span>
 <span class="normal">294</span>
-<span class="normal">295</span>
-<span class="normal">296</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
+<span class="normal">295</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_eval_script_list_common</span><span class="p">(</span>
     <span class="n">instance</span><span class="p">,</span> <span class="n">specs</span><span class="p">,</span> <span class="n">env_name</span><span class="p">,</span> <span class="n">repo_directory</span><span class="p">,</span> <span class="n">base_commit</span><span class="p">,</span> <span class="n">test_patch</span><span class="p">,</span>
     <span class="n">ub_testing</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">llm_judge_json</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -48548,11 +48546,11 @@ images periodically.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">311</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">310</span>
+<span class="normal">311</span>
 <span class="normal">312</span>
 <span class="normal">313</span>
-<span class="normal">314</span>
-<span class="normal">315</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">call_to_judge</span><span class="p">(</span><span class="n">gs_patch</span><span class="p">,</span> <span class="n">model_patch</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="normal">314</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">call_to_judge</span><span class="p">(</span><span class="n">gs_patch</span><span class="p">,</span> <span class="n">model_patch</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="n">system</span> <span class="o">=</span> <span class="n">get_system</span><span class="p">()</span>
     <span class="n">user</span> <span class="o">=</span> <span class="n">get_user</span><span class="p">(</span><span class="n">gs_patch</span><span class="p">,</span> <span class="n">model_patch</span><span class="p">)</span>
     <span class="n">response</span> <span class="o">=</span> <span class="n">get_response</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="n">user</span><span class="p">)</span>
