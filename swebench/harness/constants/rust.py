@@ -926,11 +926,38 @@ SWE_BENCH_MULTILINGUAL_SPECS: dict[str, dict] = {
 }
 
 
-# SWE-bench Plus-Plus (TuringEnterprises). The three rust instances we run.
+# SWE-bench Plus-Plus (TuringEnterprises). 25 Rust instances span 22 repos;
+# the first three below are the originally-selected instances with hand-
+# tuned specs, the rest cover the remaining 19 plus-plus Rust repos with
+# the generic rust 1.88 + workspace fallback. Per-repo tuning can be added
+# as specific instances reveal issues.
+_PLUS_PLUS_RUST_EXTRA = {
+    None: SPECS_RUSTBENCH_GENERIC[None],
+}
 SWE_BENCH_PLUS_PLUS_SPECS: dict[str, dict] = {
     "aptos-labs/aptos-core": SPECS_APTOS,            # 16152
     "unicode-org/icu4x": SPECS_ICU4X,                # 6776
     "uutils/coreutils": SPECS_COREUTILS_PLUS_PLUS,   # 8478
+    # Plus-plus Rust subset, full coverage
+    "0xMiden/miden-base":                                _PLUS_PLUS_RUST_EXTRA,
+    "A2-ai/rv":                                          _PLUS_PLUS_RUST_EXTRA,
+    "AeneasVerif/charon":                                _PLUS_PLUS_RUST_EXTRA,
+    "AmmarAbouZor/tui-journal":                          _PLUS_PLUS_RUST_EXTRA,
+    "GothenburgBitFactory/taskchampion-sync-server":     _PLUS_PLUS_RUST_EXTRA,
+    "OpenZeppelin/stellar-contracts":                    _PLUS_PLUS_RUST_EXTRA,
+    "Quantco/pixi-pack":                                 _PLUS_PLUS_RUST_EXTRA,
+    "amtep/tiger":                                       _PLUS_PLUS_RUST_EXTRA,
+    "bodo-run/yek":                                      _PLUS_PLUS_RUST_EXTRA,
+    "dtolnay/cxx":                                       _PLUS_PLUS_RUST_EXTRA,
+    "ducaale/xh":                                        _PLUS_PLUS_RUST_EXTRA,
+    "gleam-lang/gleam":                                  _PLUS_PLUS_RUST_EXTRA,
+    "hirosystems/clarinet":                              _PLUS_PLUS_RUST_EXTRA,
+    "influxdata/influxdb":                               _PLUS_PLUS_RUST_EXTRA,
+    "max-heller/mdbook-pandoc":                          _PLUS_PLUS_RUST_EXTRA,
+    "rust-lang/cargo":                                   _PLUS_PLUS_RUST_EXTRA,
+    "rust-lang/mdBook":                                  _PLUS_PLUS_RUST_EXTRA,
+    "thomasschafer/scooter":                             _PLUS_PLUS_RUST_EXTRA,
+    "zizmorcore/zizmor":                                 _PLUS_PLUS_RUST_EXTRA,
 }
 
 
@@ -964,6 +991,53 @@ RUST_SWE_BENCH_SPECS.update({
     },
     "async-graphql/async-graphql": SPECS_ASYNC_GRAPHQL,
     "nushell/nushell": NUSHELL_SPECS,
+})
+
+# rust-swe-bench (user2f86/rustbench) wide-coverage additions. The 500-row
+# dataset spans 34 repos; the 17 repos listed above cover the original 38
+# selected instances, and the 26 repos below are everything else in the
+# dataset that previously fell through to the generic SPECS_RUSTBENCH_GENERIC
+# only when an instance happened to NOT carry a benchmark tag. With these
+# entries the harness can build / route instances from any rust-sb repo,
+# benchmark-tagged or not. Per-repo tuning (real `rust_version`, narrower
+# test_cmd) can be layered on incrementally as instances fail; the generic
+# rust 1.88 + workspace-tests fallback at least gets cargo + miri sysroot
+# bootstrapping right, which is the hard part.
+#
+# Repo names match how the dataset stores them (case-sensitive). Note the
+# capital-B `BurntSushi/ripgrep`: rscore-swe-bench has a separate
+# lowercase `burntsushi/ripgrep`, so both casings coexist intentionally.
+_RUST_SWE_BENCH_EXTRA = {
+    None: SPECS_RUSTBENCH_GENERIC[None],
+}
+RUST_SWE_BENCH_SPECS.update({
+    "BurntSushi/ripgrep":           _RUST_SWE_BENCH_EXTRA,   # 7 instances
+    "ast-grep/ast-grep":            _RUST_SWE_BENCH_EXTRA,   # 6
+    "axodotdev/cargo-dist":         _RUST_SWE_BENCH_EXTRA,   # 10
+    "aya-rs/aya":                   _RUST_SWE_BENCH_EXTRA,   # 6
+    "bevyengine/bevy":              _RUST_SWE_BENCH_EXTRA,   # 46
+    "bincode-org/bincode":          _RUST_SWE_BENCH_EXTRA,   # 8
+    "biomejs/biome":                _RUST_SWE_BENCH_EXTRA,   # 53
+    "boa-dev/boa":                  _RUST_SWE_BENCH_EXTRA,   # 49
+    "cargo-generate/cargo-generate":_RUST_SWE_BENCH_EXTRA,   # 12
+    "chronotope/chrono":            _RUST_SWE_BENCH_EXTRA,   # 17
+    "clap-rs/clap":                 SPECS_CLAP,              # was defined but never wired
+    "dtolnay/async-trait":          _RUST_SWE_BENCH_EXTRA,   # 9
+    "google/autocxx":               _RUST_SWE_BENCH_EXTRA,   # 5
+    "imsnif/bandwhich":             _RUST_SWE_BENCH_EXTRA,   # 2
+    "killercup/cargo-edit":         _RUST_SWE_BENCH_EXTRA,   # 11
+    "mozilla/cbindgen":             _RUST_SWE_BENCH_EXTRA,   # 14
+    "rcoh/angle-grinder":           _RUST_SWE_BENCH_EXTRA,   # 3
+    "rinja-rs/askama":              _RUST_SWE_BENCH_EXTRA,   # 25
+    "rust-fuzz/cargo-fuzz":         _RUST_SWE_BENCH_EXTRA,   # 6
+    "rust-lang/cc-rs":              _RUST_SWE_BENCH_EXTRA,   # 8
+    "rust-lang/chalk":              _RUST_SWE_BENCH_EXTRA,   # 7
+    "sagiegurari/cargo-make":       _RUST_SWE_BENCH_EXTRA,   # 2
+    "sharkdp/fd":                   _RUST_SWE_BENCH_EXTRA,   # 12
+    "starkware-libs/cairo":         _RUST_SWE_BENCH_EXTRA,   # 9
+    "tokio-rs/bytes":               _RUST_SWE_BENCH_EXTRA,   # 22
+    "tokio-rs/tracing":             _RUST_SWE_BENCH_EXTRA,   # 13
+    "tracel-ai/burn":               _RUST_SWE_BENCH_EXTRA,   # 14
 })
 
 # Benchmark-keyed mapping: benchmark_name -> repo -> {version_or_None: spec}.

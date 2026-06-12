@@ -43,10 +43,31 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
           "judge": {
             "judge_type": "naive" | "llm",
             "miri_flags": str,
+            "careful_fallback": bool,
+            "careful_rustflags": str,
+            "careful_build_failed": bool,
           },
           "miri_tests_status": {test_name: TestStatus.value, ...},
           "miri_invocation_succeeded": bool,
+          "ub_summary": {              # legible roll-up of what actually ran
+            "tool": "miri" | "careful" | "none",
+            "miri_outcomes": int,      # parseable libtest lines miri emitted
+            "miri_aborts": int,        # miri "test failed with exit code 1"
+            "careful_fallback": bool,
+            "careful_build_failed": bool,
+            "careful_reason": str,     # why the fallback fired (if it did)
+            "n_passed": int,
+            "n_failed": int,
+            "n_total": int,
+            "text": str,               # one-line human summary
+          },
         }
+
+    The `ub_summary` block exists so the fallback story is legible at a
+    glance — which tool's results are authoritative for this instance,
+    why a fallback fired, and how many tests passed/failed — without
+    grepping the raw test_output.txt where miri's abort spew and
+    cargo-careful's output run together.
     """
     try:
         with open(log_fp) as f:
@@ -66,6 +87,16 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         "careful_build_failed": False,
     }
     miri_invocation_succeeded: bool | None = None  # None = marker absent (old log)
+    miri_outcomes = 0
+    miri_aborts = 0
+    careful_reason = ""
+
+    def _parse_int(raw: str) -> int:
+        try:
+            return int(raw.strip())
+        except (ValueError, AttributeError):
+            return 0
+
     for line in miri_section.splitlines():
         s = line.strip()
         if s.startswith("LLM_JUDGE_ACTIVE="):
@@ -77,6 +108,12 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
             judge["panic"] = s.split("=", 1)[1].strip().lower() == "true"
         elif s.startswith("MIRI_FLAGS_RESOLVED="):
             judge["miri_flags"] = s.split("=", 1)[1].strip().strip('"').strip("'")
+        elif s.startswith("MIRI_OUTCOME_COUNT="):
+            miri_outcomes = _parse_int(s.split("=", 1)[1])
+        elif s.startswith("MIRI_EXIT_CODE_FAIL_COUNT="):
+            miri_aborts = _parse_int(s.split("=", 1)[1])
+        elif s.startswith("CAREFUL_FALLBACK_REASON="):
+            careful_reason = s.split("=", 1)[1].strip()
         elif s.startswith("CAREFUL_FALLBACK="):
             if s.split("=", 1)[1].strip().lower() == "true":
                 judge["careful_fallback"] = True
@@ -105,14 +142,90 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
         # Careful results take precedence for any test it covered.
         miri_status.update(careful_status)
 
-    # Prefer the explicit marker emitted by the eval script. 
+    # Prefer the explicit marker emitted by the eval script.
     if miri_invocation_succeeded is None:
         miri_invocation_succeeded = bool(miri_status)
+
+    ub_summary = _build_ub_summary(
+        miri_status=miri_status,
+        careful_fallback=judge["careful_fallback"],
+        careful_build_failed=judge["careful_build_failed"],
+        careful_reason=careful_reason,
+        miri_outcomes=miri_outcomes,
+        miri_aborts=miri_aborts,
+    )
 
     return {
         "judge": judge,
         "miri_tests_status": miri_status,
         "miri_invocation_succeeded": miri_invocation_succeeded,
+        "ub_summary": ub_summary,
+    }
+
+
+def _build_ub_summary(
+    *,
+    miri_status: dict[str, str],
+    careful_fallback: bool,
+    careful_build_failed: bool,
+    careful_reason: str,
+    miri_outcomes: int,
+    miri_aborts: int,
+) -> dict:
+    """Roll the raw UB markers + parsed status into a legible summary.
+
+    `tool` records which runner's results are authoritative for this
+    instance: "careful" when the fallback fired and produced a status
+    map, "miri" when miri's own run sufficed, "none" when neither
+    produced parseable results.
+    """
+    n_passed = sum(
+        1 for v in miri_status.values()
+        if v in (TestStatus.PASSED.value, TestStatus.XFAIL.value)
+    )
+    n_total = len(miri_status)
+    n_failed = n_total - n_passed
+
+    if not n_total:
+        tool = "none"
+    elif careful_fallback:
+        tool = "careful"
+    else:
+        tool = "miri"
+
+    if tool == "miri":
+        text = (
+            f"miri: {n_total} test(s) ran ({n_passed} pass / {n_failed} fail)"
+        )
+    elif tool == "careful":
+        reason = careful_reason or f"miri produced {miri_outcomes} parseable outcome(s)"
+        if careful_build_failed:
+            text = (
+                f"miri insufficient ({reason}); cargo-careful fallback FAILED "
+                f"to build/run — no UB results for this instance"
+            )
+        else:
+            text = (
+                f"miri insufficient ({reason}); cargo-careful fallback ran "
+                f"{n_total} test(s) ({n_passed} pass / {n_failed} fail)"
+            )
+    else:  # none
+        if careful_build_failed:
+            text = "miri insufficient and cargo-careful fallback failed to build — no UB results"
+        else:
+            text = "no parseable UB test outcomes from miri or cargo-careful"
+
+    return {
+        "tool": tool,
+        "miri_outcomes": miri_outcomes,
+        "miri_aborts": miri_aborts,
+        "careful_fallback": careful_fallback,
+        "careful_build_failed": careful_build_failed,
+        "careful_reason": careful_reason,
+        "n_passed": n_passed,
+        "n_failed": n_failed,
+        "n_total": n_total,
+        "text": text,
     }
 
 
