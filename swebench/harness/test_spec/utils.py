@@ -237,7 +237,7 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             # nextest needs Rust 1.91+ to *build*; install via a dedicated
             # 1.91 toolchain. The resulting binary is toolchain-independent.
             "rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true",
-            "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo '[nextest] WARNING: cargo-nextest install failed'"",
+            "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo '[nextest] WARNING: cargo-nextest install failed'",
             'cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
             # rust-src is needed by cargo-careful (it rebuilds the stdlib).
             "rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true",
