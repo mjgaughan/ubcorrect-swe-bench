@@ -157,7 +157,7 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
 
     return {
         "judge": judge,
-        "miri_tests_status": miri_status,
+        "tests_status": miri_status,
         "miri_invocation_succeeded": miri_invocation_succeeded,
         "ub_summary": ub_summary,
     }
