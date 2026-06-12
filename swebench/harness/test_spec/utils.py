@@ -234,15 +234,13 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             "rustup set auto-self-update disable || true",
             "rustup toolchain install nightly --profile minimal --no-self-update",
             "rustup component add miri --toolchain nightly",
-            # rust-src is needed by cargo-careful (it rebuilds the stdlib).
-            "rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true",
             # nextest needs Rust 1.91+ to *build*; install via a dedicated
             # 1.91 toolchain. The resulting binary is toolchain-independent.
             "rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true",
-            "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || true",
-            # cargo-careful runs under plain nightly (matches the eval
-            # script's `cargo +nightly careful test`). Pre-bake it too.
-            "cargo +nightly install cargo-careful --quiet 2>&1 | tail -5 || true",
+            "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo '[nextest] WARNING: cargo-nextest install failed'"",
+            'cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
+            # rust-src is needed by cargo-careful (it rebuilds the stdlib).
+            "rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true",
         ]
     return reqs_commands
 
@@ -401,6 +399,7 @@ def _build_miri_runner_block(
         # 1h; override via env).
         ': "${MIRI_TIMEOUT_SEC:=3600}"',
         '__MIRI_RUN_LOG=$(mktemp -t miri_run.XXXXXX.log)',
+        '__CAREFUL_RUN_LOG=$(mktemp -t careful_run.XXXXXX.log)',
         # Install cargo-nextest on demand only if the env image didn't
         # already pre-bake it (it does — see make_env_script_list_common).
         # Requires Rust 1.91+ to build, hence the dedicated 1.91 toolchain.
@@ -435,13 +434,17 @@ def _build_miri_runner_block(
         # Install cargo-careful if the env image didn't pre-bake it.
         '  if ! command -v cargo-careful >/dev/null 2>&1; then',
         '    echo "[careful] installing cargo-careful"',
-        '    cargo install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
+        '  rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -5 || true',
+        '  cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
         '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
         f'  echo "---------- [ub] CARGO-CAREFUL RUN (tc=nightly, timeout=${{MIRI_TIMEOUT_SEC}}s) ----------"',
-        f'  _careful_exit=0; timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 || _careful_exit=$?',
-        '  if [ "$_careful_exit" -ne 0 ] && [ "$_careful_exit" -ne 124 ]; then echo "CAREFUL_BUILD_FAILED=true"; fi',
+        f'  _careful_exit=0; timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 | tee "$__CAREFUL_RUN_LOG" || _careful_exit=$?',
+        # a non-zero exit with test output means tests ran and some failed, which is a legitimate result not a build error.
+        '  _careful_outcomes=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])" "$__CAREFUL_RUN_LOG" 2>/dev/null; true)',
+        '  if [ "$_careful_exit" -ne 0 ] && [ "$_careful_exit" -ne 124 ] && [ "${_careful_outcomes:-0}" -eq 0 ]; then echo "CAREFUL_BUILD_FAILED=true"; fi',
+        '  rm -f "$__CAREFUL_RUN_LOG"',
         '  echo "========== [ub] CARGO-CAREFUL DONE (exit=$_careful_exit) =========="',
         'else',
         '  echo "========== [ub] MIRI OK; no cargo-careful fallback =========="',
