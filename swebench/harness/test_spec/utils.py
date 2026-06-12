@@ -404,8 +404,7 @@ def _build_miri_runner_block(
         # Install cargo-careful if not present. 
         '  if ! command -v cargo-careful >/dev/null 2>&1; then',
         '    echo "[careful] installing cargo-careful"',
-        '    rustup toolchain install nightly --profile minimal --no-self-update 2>&1 | tail -5 || true',
-        '    cargo +nightly install cargo-careful --quiet 2>&1 | tail -10 || echo "[careful] WARNING: cargo-careful install failed"',
+        '    cargo install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
         '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
