@@ -32490,7 +32490,7 @@ cargo-careful's output run together.</p>
 
     <span class="k">return</span> <span class="p">{</span>
         <span class="s2">"judge"</span><span class="p">:</span> <span class="n">judge</span><span class="p">,</span>
-        <span class="s2">"miri_tests_status"</span><span class="p">:</span> <span class="n">miri_status</span><span class="p">,</span>
+        <span class="s2">"tests_status"</span><span class="p">:</span> <span class="n">miri_status</span><span class="p">,</span>
         <span class="s2">"miri_invocation_succeeded"</span><span class="p">:</span> <span class="n">miri_invocation_succeeded</span><span class="p">,</span>
         <span class="s2">"ub_summary"</span><span class="p">:</span> <span class="n">ub_summary</span><span class="p">,</span>
     <span class="p">}</span>
@@ -48577,14 +48577,14 @@ images periodically.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>swebench/harness/test_spec/utils.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">456</span>
-<span class="normal">457</span>
+              <div class="highlight"><table class="highlighttable"><tbody><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">457</span>
 <span class="normal">458</span>
 <span class="normal">459</span>
 <span class="normal">460</span>
 <span class="normal">461</span>
 <span class="normal">462</span>
-<span class="normal">463</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_miri_eval_block</span><span class="p">(</span>
+<span class="normal">463</span>
+<span class="normal">464</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">make_miri_eval_block</span><span class="p">(</span>
     <span class="n">test_commands</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">llm_judge_json</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
