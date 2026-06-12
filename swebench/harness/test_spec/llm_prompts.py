@@ -25,21 +25,6 @@ MIRI_FLAGS: list[str] = [
     "-Zmiri-symbolic-alignment-check",
     "-Zmiri-tree-borrows",
     "-Zmiri-deterministic-concurrency",
-    "-Zmiri-preemption-rate=<rate>",
-    "-Zmiri-num-cpus=<num>",
-    "-Zmiri-seed=<num>",
-    "-Zmiri-many-seeds=<from>..<to>",
-    "-Zmiri-permissive-provenance",
-    "-Zmiri-address-reuse-rate=<rate>",
-    "-Zmiri-address-reuse-cross-thread-rate=<rate>",
-    "-Zmiri-compare-exchange-weak-failure-rate=<rate>",
-    "-Zmiri-track-alloc-accesses",
-    "-Zmiri-track-alloc-id=<id>",
-    "-Zmiri-track-pointer-tag=<tag>",
-    "-Zmiri-track-weak-memory-loads",
-    "-Zmiri-isolation-error=warn",
-    "-Zmiri-report-progress=<blocks>",
-    "-Zmiri-backtrace=<0|1|full>",
 ]
 
 CAREFUL_FLAGS: list[str] = [

@@ -239,8 +239,7 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
             "rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -3 || true",
             "cargo +1.91 install cargo-nextest --locked --quiet 2>&1 | tail -5 || echo '[nextest] WARNING: cargo-nextest install failed'",
             'cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
-            # rust-src is needed by cargo-careful (it rebuilds the stdlib).
-            "rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true",
+
         ]
     return reqs_commands
 
@@ -363,8 +362,9 @@ def _build_miri_runner_block(
     # --no-fail-fast is a cargo flag — it must go before `--`.
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     careful_invocation = miri_invocation.replace(" miri nextest run", " careful test", 1)
-    # cargo-careful is installed under plain `nightly` so run it under the same toolchain 
-    careful_invocation = careful_invocation.replace("+$__NIGHTLY_TC", "+nightly", 1)
+    # Keep $__NIGHTLY_TC for the careful run — the pinned dated nightly is compatible
+    # with the repo's locked deps (e.g. rustix 0.37.x). Plain +nightly (latest) can
+    # break older locked crates due to rustc internal attribute gate changes.
     if careful_test_names:
         cargo_flags_part = careful_invocation.split(" -- ", 1)[0]
         tokens = cargo_flags_part.split()
@@ -437,7 +437,7 @@ def _build_miri_runner_block(
         '  rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -5 || true',
         '  cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
-        '  rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
+        '  rustup component add rust-src --toolchain "$__NIGHTLY_TC" 2>&1 | tail -3 || true',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
         f'  echo "---------- [ub] CARGO-CAREFUL RUN (tc=nightly, timeout=${{MIRI_TIMEOUT_SEC}}s) ----------"',
         f'  _careful_exit=0; timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 | tee "$__CAREFUL_RUN_LOG" || _careful_exit=$?',
