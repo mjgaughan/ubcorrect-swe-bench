@@ -521,7 +521,7 @@ SPECS_TOKIO_RSB = {
     ]
 }
 
-SPECS_TOKIO.update(
+SPECS_TOKIO_RSB.update(
     {
         k: {
             "rustc": "1.81.0",
