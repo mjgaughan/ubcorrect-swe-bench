@@ -716,6 +716,7 @@ def main(
                 instance_image_tag,
                 env_image_tag,
                 ub_testing=ub_testing,
+                benchmark=_benchmark_from_dataset_name(dataset_name),
             )
         run_instances(
             predictions,

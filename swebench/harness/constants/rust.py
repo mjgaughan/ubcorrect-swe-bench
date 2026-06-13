@@ -1025,7 +1025,7 @@ RUST_SWE_BENCH_SPECS.update({
 # the benchmark-repo-version hierarchy instead of the flattened repo-version view.
 MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST: dict[str, dict[str, dict]] = {
     "rscore-swe-bench": RSCORE_SWE_BENCH_SPECS,
-    "SWE-bench_Multilingual": RSCORE_SWE_BENCH_SPECS,
+    "swe-bench-multilingual": RSCORE_SWE_BENCH_SPECS,
     "swe-bench-plus-plus": SWE_BENCH_PLUS_PLUS_SPECS,
     "rust-swe-bench": RUST_SWE_BENCH_SPECS,
 }

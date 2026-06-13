@@ -166,6 +166,7 @@ def build_base_images(
     namespace: str = None,
     instance_image_tag: str = None,
     env_image_tag: str = None,
+    benchmark: str = None,
 ):
     """
     Builds the base images required for the dataset if they do not already exist.
@@ -181,6 +182,7 @@ def build_base_images(
         namespace=namespace,
         instance_image_tag=instance_image_tag,
         env_image_tag=env_image_tag,
+        benchmark=benchmark,
     )
     base_images = {
         x.base_image_key: (x.base_dockerfile, x.platform) for x in test_specs
@@ -219,6 +221,7 @@ def get_env_configs_to_build(
     instance_image_tag: str = None,
     env_image_tag: str = None,
     ub_testing: bool = False,
+    benchmark: str = None,
 ):
     """
     Returns a dictionary of image names to build scripts and dockerfiles for environment images.
@@ -236,6 +239,7 @@ def get_env_configs_to_build(
         instance_image_tag=instance_image_tag,
         env_image_tag=env_image_tag,
         ub_testing=ub_testing,
+        benchmark=benchmark,
     )
 
     for test_spec in test_specs:
@@ -278,6 +282,7 @@ def build_env_images(
     instance_image_tag: str = None,
     env_image_tag: str = None,
     ub_testing: bool = False,
+    benchmark: str = None,
 ):
     """
     Builds the environment images required for the dataset if they do not already exist.
@@ -298,16 +303,19 @@ def build_env_images(
                 instance_image_tag=instance_image_tag,
                 env_image_tag=env_image_tag,
                 ub_testing=ub_testing,
+                benchmark=benchmark,
             )
         }
         for key in env_image_keys:
             remove_image(client, key, "quiet")
     build_base_images(
-        client, dataset, force_rebuild, namespace, instance_image_tag, env_image_tag
+        client, dataset, force_rebuild, namespace, instance_image_tag, env_image_tag,
+        benchmark=benchmark,
     )
     configs_to_build = get_env_configs_to_build(
         client, dataset, namespace, instance_image_tag, env_image_tag,
         ub_testing=ub_testing,
+        benchmark=benchmark,
     )
     if len(configs_to_build) == 0:
         print("No environment images need to be built.")
@@ -346,6 +354,7 @@ def build_instance_images(
     namespace: str = None,
     tag: str = None,
     env_image_tag: str = None,
+    benchmark: str = None,
 ):
     """
     Builds the instance images required for the dataset if they do not already exist.
@@ -364,6 +373,7 @@ def build_instance_images(
                 namespace=namespace,
                 instance_image_tag=tag,
                 env_image_tag=env_image_tag,
+                benchmark=benchmark,
             ),
             dataset,
         )

@@ -55,7 +55,6 @@ def get_test_cmds(instance) -> list:
     test_cmd = spec["test_cmd"]
     return [test_cmd] if isinstance(test_cmd, str) else test_cmd
 
-
 def _coerce_test_list(raw: list | str | None) -> list[str]:
     if raw is None:
         return []
