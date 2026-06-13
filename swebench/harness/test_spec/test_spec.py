@@ -265,8 +265,10 @@ def make_test_spec(
         specs = _repo_specs[version]
     elif instance_suffix in _repo_specs:
         specs = _repo_specs[instance_suffix]
-    else:
+    elif None in _repo_specs:
         specs = _repo_specs[None]
+    else:
+        specs = SPECS_RUSTBENCH_GENERIC[None]
 
     docker_specs = specs.get("docker_specs", {})
 

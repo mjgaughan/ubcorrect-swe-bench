@@ -11,9 +11,7 @@ def _write_cargo_lock_script(filename: str) -> list[str]:
         f"cat > Cargo.lock <<'EOF_CARGO_LOCK'\n{cargo_lock_content}\nEOF_CARGO_LOCK"
     ]
 
-
 _TEST_CARGO = "cargo test --no-fail-fast --all-features"
-
 
 def _coerce_rustsb_list(value: list | str | None) -> list[str]:
     if value is None:
@@ -69,7 +67,7 @@ def _adapt_rustsb_specs(raw_specs: dict[str, dict]) -> dict[str, dict]:
     return {version: _adapt_rustsb_spec(spec) for version, spec in raw_specs.items()}
 
 # ===========================================================================
-# Original rscore-swe-bench specs (instance-id keyed)
+# Original swe-bench_multinligual specs (referred to from here as rscore-swe-bench) (instance-id keyed)
 # ===========================================================================
 
 SPECS_RIPGREP = {
@@ -926,11 +924,7 @@ SWE_BENCH_MULTILINGUAL_SPECS: dict[str, dict] = {
 }
 
 
-# SWE-bench Plus-Plus (TuringEnterprises). 25 Rust instances span 22 repos;
-# the first three below are the originally-selected instances with hand-
-# tuned specs, the rest cover the remaining 19 plus-plus Rust repos with
-# the generic rust 1.88 + workspace fallback. Per-repo tuning can be added
-# as specific instances reveal issues.
+# SWE-bench Plus-Plus (TuringEnterprises).
 _PLUS_PLUS_RUST_EXTRA = {
     None: SPECS_RUSTBENCH_GENERIC[None],
 }
@@ -974,7 +968,7 @@ RUST_SWE_BENCH_SPECS: dict[str, dict] = {
     "dtolnay/syn": _adapt_rustsb_specs(rustsb_constants.SPECS_SYN),
     "rust-random/rand": _adapt_rustsb_specs(rustsb_constants.SPECS_RAND),
     "rust-lang/log": _adapt_rustsb_specs(rustsb_constants.SPECS_LOG),
-    "tokio-rs/tokio": _adapt_rustsb_specs(rustsb_constants.SPECS_TOKIO),
+    "tokio-rs/tokio": _adapt_rustsb_specs(rustsb_constants.SPECS_TOKIO_RSB),
     "indexmap-rs/indexmap": _adapt_rustsb_specs(rustsb_constants.SPECS_INDEXMAP),
     "crossbeam-rs/crossbeam": _adapt_rustsb_specs(rustsb_constants.SPECS_CROSSBEAM),
     "hyperium/hyper": _adapt_rustsb_specs(rustsb_constants.SPECS_HYPER),
@@ -993,20 +987,6 @@ RUST_SWE_BENCH_SPECS.update({
     "nushell/nushell": NUSHELL_SPECS,
 })
 
-# rust-swe-bench (user2f86/rustbench) wide-coverage additions. The 500-row
-# dataset spans 34 repos; the 17 repos listed above cover the original 38
-# selected instances, and the 26 repos below are everything else in the
-# dataset that previously fell through to the generic SPECS_RUSTBENCH_GENERIC
-# only when an instance happened to NOT carry a benchmark tag. With these
-# entries the harness can build / route instances from any rust-sb repo,
-# benchmark-tagged or not. Per-repo tuning (real `rust_version`, narrower
-# test_cmd) can be layered on incrementally as instances fail; the generic
-# rust 1.88 + workspace-tests fallback at least gets cargo + miri sysroot
-# bootstrapping right, which is the hard part.
-#
-# Repo names match how the dataset stores them (case-sensitive). Note the
-# capital-B `BurntSushi/ripgrep`: rscore-swe-bench has a separate
-# lowercase `burntsushi/ripgrep`, so both casings coexist intentionally.
 _RUST_SWE_BENCH_EXTRA = {
     None: SPECS_RUSTBENCH_GENERIC[None],
 }
@@ -1045,7 +1025,7 @@ RUST_SWE_BENCH_SPECS.update({
 # the benchmark-repo-version hierarchy instead of the flattened repo-version view.
 MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST: dict[str, dict[str, dict]] = {
     "rscore-swe-bench": RSCORE_SWE_BENCH_SPECS,
-    "swe-bench-multilingual": SWE_BENCH_MULTILINGUAL_SPECS,
+    "SWE-bench_Multilingual": RSCORE_SWE_BENCH_SPECS,
     "swe-bench-plus-plus": SWE_BENCH_PLUS_PLUS_SPECS,
     "rust-swe-bench": RUST_SWE_BENCH_SPECS,
 }

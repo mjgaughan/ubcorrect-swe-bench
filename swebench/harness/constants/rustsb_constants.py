@@ -474,7 +474,7 @@ SPECS_ASTERINAS.update(
     }
 )
 
-SPECS_TOKIO = {
+SPECS_TOKIO_RSB = {
     k: {
         "rustc": "1.81.0",
         "pre_install": [
