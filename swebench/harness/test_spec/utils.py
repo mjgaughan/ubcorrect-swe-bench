@@ -361,9 +361,12 @@ def _build_miri_runner_block(
     # --no-fail-fast is a cargo flag — it must go before `--`.
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     careful_invocation = miri_invocation.replace(" miri nextest run", " careful test", 1)
-    # Keep $__NIGHTLY_TC for the careful run — the pinned dated nightly is compatible
-    # with the repo's locked deps (e.g. rustix 0.37.x). Plain +nightly (latest) can
-    # break older locked crates due to rustc internal attribute gate changes.
+    # The careful run uses $__CAREFUL_TC, resolved at eval time. We prefer the
+    # dated nightly $__NIGHTLY_TC (compatible with the repo's locked deps, e.g.
+    # rustix 0.37.x) but fall back to plain nightly when rust-src isn't
+    # published for that exact dated channel (cargo-careful rebuilds std from
+    # rust-src, so the toolchain it runs under MUST have that component). See
+    # the __CAREFUL_TC resolution in the bash block below.
     if careful_test_names:
         cargo_flags_part = careful_invocation.split(" -- ", 1)[0]
         tokens = cargo_flags_part.split()
@@ -380,6 +383,8 @@ def _build_miri_runner_block(
                 if tok in _FLAG_WITH_VALUE:
                     skip_next = True
         careful_invocation = " ".join(kept) + " -- --exact " + " ".join(careful_test_names)
+    # Run careful under the resolved careful toolchain, not the raw dated one.
+    careful_invocation = careful_invocation.replace("+$__NIGHTLY_TC", "+$__CAREFUL_TC", 1)
     if careful_flags:
         import shlex
         careful_rustflags = shlex.quote(" ".join(careful_flags))
@@ -437,9 +442,33 @@ def _build_miri_runner_block(
         '  rustup toolchain install 1.91 --profile minimal --no-self-update 2>&1 | tail -5 || true',
         '  cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
-        '  rustup component add rust-src --toolchain "$__NIGHTLY_TC" 2>&1 | tail -3 || true',
+        # cargo-careful rebuilds std from rust-src, so the toolchain it runs
+        # under needs a *complete* rust-src. Prefer the dated nightly (era-
+        # compatible with the repo's locked deps). Two ways the dated channel
+        # can be unusable for careful:
+        #   1. `rustup component add rust-src` itself fails (component not
+        #      published for that date), OR
+        #   2. the component installs but its std tree is missing the
+        #      `library/Cargo.toml` workspace manifest — older nightlies
+        #      (pre ~mid-2024) shipped rust-src without it, and cargo-careful's
+        #      rustc-build-sysroot panics: "unable to read workspace manifest
+        #      at .../library/Cargo.toml". `rustup component add` reports
+        #      success in this case, so we must check the manifest directly.
+        # In either case, fall back to plain nightly (latest rust-src is
+        # complete). Eval script runs under `set -o pipefail` / no `set -e`,
+        # so a failed probe doesn't abort the script.
+        '  __CAREFUL_TC="$__NIGHTLY_TC"',
+        '  rustup component add rust-src --toolchain "$__CAREFUL_TC" 2>&1 | tail -3 || true',
+        '  __CAREFUL_SYSROOT=$(rustup run "$__CAREFUL_TC" rustc --print sysroot 2>/dev/null || echo "")',
+        '  if [ -z "$__CAREFUL_SYSROOT" ] || [ ! -f "$__CAREFUL_SYSROOT/lib/rustlib/src/rust/library/Cargo.toml" ]; then',
+        '    echo "[careful] $__CAREFUL_TC rust-src missing library/Cargo.toml (or unavailable); falling back to plain nightly"',
+        '    rustup toolchain install nightly --profile minimal --no-self-update 2>&1 | tail -3 || true',
+        '    rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
+        '    __CAREFUL_TC="nightly"',
+        '  fi',
+        '  echo "CAREFUL_TC=$__CAREFUL_TC"',
         f'  echo "CAREFUL_RUSTFLAGS={" ".join(careful_flags) if careful_flags else "(none)"}"',
-        f'  echo "---------- [ub] CARGO-CAREFUL RUN (tc=nightly, timeout=${{MIRI_TIMEOUT_SEC}}s) ----------"',
+        f'  echo "---------- [ub] CARGO-CAREFUL RUN (tc=$__CAREFUL_TC, timeout=${{MIRI_TIMEOUT_SEC}}s) ----------"',
         f'  _careful_exit=0; timeout "${{MIRI_TIMEOUT_SEC}}" {careful_run_cmd} 2>&1 | tee "$__CAREFUL_RUN_LOG" || _careful_exit=$?',
         # a non-zero exit with test output means tests ran and some failed, which is a legitimate result not a build error.
         '  _careful_outcomes=$(grep -cE "^test .+ \\.\\.\\. (ok|FAILED|failed|ignored|error[: ])" "$__CAREFUL_RUN_LOG" 2>/dev/null; true)',
