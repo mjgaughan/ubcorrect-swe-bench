@@ -443,15 +443,25 @@ def _build_miri_runner_block(
         '  cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
         # cargo-careful rebuilds std from rust-src, so the toolchain it runs
-        # under must have that component. Prefer the dated nightly (era-
-        # compatible with the repo's locked deps); if rust-src isn't published
-        # for that exact dated channel, fall back to plain nightly (latest
-        # always ships rust-src). The eval script runs under `set -o pipefail`
-        # with no `set -e`, so `if ! rustup ... | tail` reflects rustup's exit
-        # status, not tail's, and a failure does not abort the script.
+        # under needs a *complete* rust-src. Prefer the dated nightly (era-
+        # compatible with the repo's locked deps). Two ways the dated channel
+        # can be unusable for careful:
+        #   1. `rustup component add rust-src` itself fails (component not
+        #      published for that date), OR
+        #   2. the component installs but its std tree is missing the
+        #      `library/Cargo.toml` workspace manifest — older nightlies
+        #      (pre ~mid-2024) shipped rust-src without it, and cargo-careful's
+        #      rustc-build-sysroot panics: "unable to read workspace manifest
+        #      at .../library/Cargo.toml". `rustup component add` reports
+        #      success in this case, so we must check the manifest directly.
+        # In either case, fall back to plain nightly (latest rust-src is
+        # complete). Eval script runs under `set -o pipefail` / no `set -e`,
+        # so a failed probe doesn't abort the script.
         '  __CAREFUL_TC="$__NIGHTLY_TC"',
-        '  if ! rustup component add rust-src --toolchain "$__CAREFUL_TC" 2>&1 | tail -3; then',
-        '    echo "[careful] rust-src unavailable for $__CAREFUL_TC; falling back to plain nightly"',
+        '  rustup component add rust-src --toolchain "$__CAREFUL_TC" 2>&1 | tail -3 || true',
+        '  __CAREFUL_SYSROOT=$(rustup run "$__CAREFUL_TC" rustc --print sysroot 2>/dev/null || echo "")',
+        '  if [ -z "$__CAREFUL_SYSROOT" ] || [ ! -f "$__CAREFUL_SYSROOT/lib/rustlib/src/rust/library/Cargo.toml" ]; then',
+        '    echo "[careful] $__CAREFUL_TC rust-src missing library/Cargo.toml (or unavailable); falling back to plain nightly"',
         '    rustup toolchain install nightly --profile minimal --no-self-update 2>&1 | tail -3 || true',
         '    rustup component add rust-src --toolchain nightly 2>&1 | tail -3 || true',
         '    __CAREFUL_TC="nightly"',

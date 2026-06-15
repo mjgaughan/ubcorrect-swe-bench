@@ -202,17 +202,23 @@ class TestUbEvalScript(unittest.TestCase):
 
     def test_careful_toolchain_falls_back_when_rust_src_missing(self):
         """cargo-careful rebuilds std from rust-src. The dated nightly is
-        preferred (dep-compatible) but rust-src isn't published for every
-        dated channel; the block must try the dated nightly first and fall
-        back to plain nightly (which always ships rust-src) rather than
-        running careful on a toolchain with no rust-src."""
+        preferred (dep-compatible) but its rust-src may be unusable for
+        careful — either unpublished, or (the common case on older dated
+        nightlies) installed but missing the `library/Cargo.toml` workspace
+        manifest that cargo-careful's sysroot build requires. The block must
+        check that manifest directly and fall back to plain nightly when it's
+        absent, rather than running careful on a toolchain whose sysroot
+        build will panic."""
         cmd = make_miri_eval_block(["cargo test --no-fail-fast"])
         joined = "\n".join(cmd)
         # Resolution starts from the dated nightly.
         self.assertIn('__CAREFUL_TC="$__NIGHTLY_TC"', joined)
-        # It probes rust-src on the dated channel and, on failure, installs
-        # plain nightly + its rust-src and switches __CAREFUL_TC.
+        # It installs rust-src on the dated channel, then probes the actual
+        # manifest cargo-careful needs (not just the rustup exit code).
         self.assertIn("rustup component add rust-src --toolchain \"$__CAREFUL_TC\"", joined)
+        self.assertIn("lib/rustlib/src/rust/library/Cargo.toml", joined)
+        # On a missing manifest it installs plain nightly + its rust-src and
+        # switches __CAREFUL_TC.
         self.assertIn('__CAREFUL_TC="nightly"', joined)
         # The careful invocation must reference $__CAREFUL_TC, never a raw
         # +$__NIGHTLY_TC (which could lack rust-src) and never a bare +nightly
