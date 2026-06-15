@@ -317,7 +317,9 @@ _DOC_SUBSTRINGS: list[str] = ["code",
                                "style", 
                                "principle", 
                                "contrib", 
-                               "security"]
+                               "security",
+                             "dev", 
+                             "faq"]
 
 def _search_docs_in_tree(root: str) -> str:
     """Walk *root* for .md files matching substrings or README.md (root only), return concatenated sections."""
