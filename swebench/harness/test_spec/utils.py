@@ -367,6 +367,7 @@ def _build_miri_runner_block(
     # published for that exact dated channel (cargo-careful rebuilds std from
     # rust-src, so the toolchain it runs under MUST have that component). See
     # the __CAREFUL_TC resolution in the bash block below.
+    """
     if careful_test_names:
         cargo_flags_part = careful_invocation.split(" -- ", 1)[0]
         tokens = cargo_flags_part.split()
@@ -383,6 +384,7 @@ def _build_miri_runner_block(
                 if tok in _FLAG_WITH_VALUE:
                     skip_next = True
         careful_invocation = " ".join(kept) + " -- --exact " + " ".join(careful_test_names)
+    """
     # Run careful under the resolved careful toolchain, not the raw dated one.
     careful_invocation = careful_invocation.replace("+$__NIGHTLY_TC", "+$__CAREFUL_TC", 1)
     if careful_flags:

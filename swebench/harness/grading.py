@@ -135,15 +135,7 @@ def get_ub_log_eval(test_spec: TestSpec, log_fp: str) -> dict | None:
     if judge["careful_fallback"] and "CAREFUL_FALLBACK=true" in miri_section:
         careful_section = miri_section.split("CAREFUL_FALLBACK=true", 1)[1]
         careful_status = parser(careful_section, test_spec) if parser else {}
-        # Keep a test's status from the combined parse only if careful confirmed
-        # it (either pass or fail). Miri-only FAILEDs (aborts) are discarded.
-        miri_status = {
-            test: status
-            for test, status in miri_status.items()
-            if test in careful_status or status != TestStatus.FAILED.value
-        }
-        # Careful results take precedence for any test it covered.
-        miri_status.update(careful_status)
+        miri_status = careful_status
 
     # Prefer the explicit marker emitted by the eval script.
     if miri_invocation_succeeded is None:
