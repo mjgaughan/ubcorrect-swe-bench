@@ -764,17 +764,28 @@ SPECS_CLAP = {
 # ===========================================================================
 
 SPECS_APTOS = {
-    "16152": {'build': [], 
-           'test_cmd': 'ulimit -s unlimited && RUST_MIN_STACK=67108864 RUST_TEST_THREADS=1 cargo test -p move-compiler-v2 -p move-compiler-v2-transactional-tests --all-features -- --nocapture', 
-           'pre_install': ['apt-get update -y', 'apt-get install -y --no-install-recommends build-essential binutils lld clang cmake pkg-config libssl-dev libclang-dev protobuf-compiler curl'],
-            'docker_specs': {'rust_version': '1.86.0'}, 'log_parser_name': 'cargo', 'no_test_directives': True}
+    "16152": {
+        'docker_specs': {'rust_version': '1.86.0'},
+        'install': [
+            'apt-get update -y', 
+            'apt-get install -y --no-install-recommends build-essential binutils lld clang cmake pkg-config libssl-dev libclang-dev protobuf-compiler curl',
+            'ulimit -s unlimited && RUST_MIN_STACK=67108864 RUST_TEST_THREADS=1 cargo test -p move-compiler-v2 -p move-compiler-v2-transactional-tests --all-features --no-run'
+            ],
+        'test_cmd': 'ulimit -s unlimited && RUST_MIN_STACK=67108864 RUST_TEST_THREADS=1 cargo test -p move-compiler-v2 -p move-compiler-v2-transactional-tests --all-features --no-fail-fast -- --nocapture', 
+    }
 }
+
 
 # NOTE: This works for unicode-org__icu4x-6776 under QEMU, other icu4x instances may require different toolchain versions or additional install/test steps
 SPECS_ICU4X = {
-    "6776": {'build': [], 'test_cmd': 'cargo test -p ixdtf -- --nocapture',
-            'pre_install': ['apt-get update -y', 'apt-get install -y clang'],
-            'docker_specs': {'rust_version': '1.85'}, 'log_parser_name': 'cargo', 'no_test_directives': True}
+    "6776": {
+        'docker_specs': {'rust_version': '1.85'}, 
+        'install': [
+            'apt-get update -y', 
+            'apt-get install -y clang', 
+            'RUSTFLAGS=-Awarnings cargo test -p ixdtf --no-run'],
+        'test_cmd': ['cargo test -p ixdtf -- --nocapture'],
+    }
 }
 
 
@@ -889,12 +900,21 @@ SPECS_ASYNC_GRAPHQL = {
 }
 
 SPECS_COREUTILS_PLUS_PLUS = {
-    "8478": {'build': ['cargo build --workspace --tests --exclude uu_chcon --exclude uu_runcon --locked'], 
-             'test_cmd': 'cargo test --workspace --exclude uu_chcon --exclude uu_runcon -- --nocapture --test-threads=1', 
-             'pre_install': ['cargo fetch --locked'], 'docker_specs': {'rust_version': '1.91.0'}, 
-             'log_parser_name': 'cargo', 'no_test_directives': True},
+    "placeholder": {
+        'docker_specs': {'rust_version': '1.91.0'}, 
+        'install' : ['cargo fetch --locked'],
+        'build': ['cargo build --workspace --tests --exclude uu_chcon --exclude uu_runcon --locked'], 
+        'test_cmd': ['cargo test --workspace --exclude uu_chcon --exclude uu_runcon -- --nocapture --test-threads=1'], 
+    },
+    "8478": {
+        "docker_specs": {"rust_version": "1.85"},
+        "install": [
+            'cargo fetch --locked',
+            "cargo test --no-run --workspace --exclude uu_chcon --exclude uu_runcon --locked "
+        ],
+        "test_cmd": ["cargo test --workspace --exclude uu_chcon --exclude uu_runcon --no-fail-fast  -- --test-threads=1"],
+    },
 }
-
 # ===========================================================================
 # Per-benchmark groupings
 # ===========================================================================
