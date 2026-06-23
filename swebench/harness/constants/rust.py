@@ -379,10 +379,16 @@ NUSHELL_SPECS = {
         "install": ["cargo test external_arguments --no-run"],
         "test_cmd": ["cargo test external_arguments --no-fail-fast"],
     },
+    # NOTE: in 12901 plugin_persistence::plugin_process_exits_when_nushell_exits is flaky depending on how many workers one is running
     "12901": {
         "docker_specs": {"rust_version": "1.77"},
-        "install": ["cargo test --no-run shell::env"],
-        "test_cmd": ["cargo test --no-fail-fast shell::env"],
+        "install": [
+            "cargo test --no-run",
+            ],
+        "build": ["cargo build"],
+        "test_cmd": [
+            "cargo test --no-fail-fast",
+            ],
     },
     "13831": {
         "docker_specs": {"rust_version": "1.79"},
@@ -404,15 +410,17 @@ NUSHELL_SPECS = {
     },
     "13357": {
         "docker_specs": {"rust_version": "1.79"},
-        "install": ["cargo test --no-run"],
-        "build": ["cargo build"],
-        "test_cmd": ["cargo test --no-fail-fast"],
+        "install": ["cargo test -p nu-command -p nu-parser -p nu-cmd-lang -p nu-cmd-extra --features nu-command/sqlite --no-run"],
+        "test_cmd": ["cargo test -p nu-command -p nu-parser -p nu-cmd-lang -p nu-cmd-extra --features nu-command/sqlite --no-fail-fast"],
     },
     "11169" : {
-        "docker_specs": {"rust_version": "1.74"},
-        "install": ["cargo test --no-run"],
-        "build": ["cargo build"],
-        "test_cmd": ["cargo test --no-fail-fast"],
+        "docker_specs": {"rust_version": "1.79"},
+        "install": [
+            "cargo test --no-run --all-features",
+            ],
+        "test_cmd": [
+            "cargo test --no-fail-fast --all-features"
+            ],
     },
     None: {
         "docker_specs": {"rust_version": "1.79"},
@@ -438,9 +446,9 @@ AXUM_SPECS = {
     "1934": {
         "docker_specs": {"rust_version": "1.83"},
         "pre_install": _write_cargo_lock_script("tokio-rs__axum-1934.Cargo.lock"),
-        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib --no-run"],
+        "install": ["RUSTFLAGS=-Awarnings cargo test --locked --no-run --all-features"],
         "test_cmd": [
-            "RUSTFLAGS=-Awarnings cargo test --package axum --lib -- routing::tests::fallback"
+            "RUSTFLAGS=-Awarnings cargo test --no-fail-fast --all-features"
         ],
     },
     # All tests for 1730 are PASS_TO_PASS since it tests compilation
@@ -480,16 +488,16 @@ AXUM_SPECS = {
         "docker_specs": {"rust_version": "1.83"},
         "pre_install": _write_cargo_lock_script("tokio-rs__axum-682.Cargo.lock"),
         "install": [
-            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --lib trailing --no-run"
+            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run --all-features"
         ],
         "test_cmd": [
-            "RUSTFLAGS=-Awarnings cargo test --package axum --lib trailing -- with_trailing_slash_post without_trailing_slash_post"
+            "RUSTFLAGS=-Awarnings cargo test --package axum --no-fail-fast --all-features"
         ],
     },
     "412": {
-        "docker_specs": {"rust_version": "1.56"},
+        "docker_specs": {"rust_version": "1.64"},
         "install": [
-            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
+            "RUSTFLAGS=-Awarnings cargo test --package axum --no-run"
         ],
         "test_cmd": [
             "RUSTFLAGS=-Awarnings cargo test --package axum --no-fail-fast"
@@ -498,14 +506,14 @@ AXUM_SPECS = {
     "3059": {
         "docker_specs": {"rust_version": "1.83"},
         "install": [
-            "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
+            "RUSTFLAGS=-Awarnings cargo test --package axum --no-run"
         ],
         "test_cmd": [
             "RUSTFLAGS=-Awarnings cargo test --package axum --no-fail-fast"
         ],
     },
     "1189": {
-        "docker_specs": {"rust_version": "1.62"},
+        "docker_specs": {"rust_version": "1.80"},
         "install": [
             "RUSTFLAGS=-Awarnings cargo test --locked --package axum --no-run"
         ],
@@ -803,17 +811,17 @@ _ASYNC_GRAPHQL_PR1559_FEATURES = (
     "dynamic-schema,tempfile,graphiql,playground,altair,dataloader,"
     "apollo_persisted_queries,apollo_tracing,bson,chrono,chrono-duration,"
     "chrono-tz,iso8601,log,time,uuid,string_number,email-validator,"
-    "password-strength-validator,url,tokio"
+    "password-strength-validator,url,tokio, tracing"
 )
 
 SPECS_ASYNC_GRAPHQL = {
     "10": {
-        "docker_specs": {"rust_version": "1.42.0"},
+        "docker_specs": {"rust_version": "1.64.0"},
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
     "170": {
-        "docker_specs": {"rust_version": "1.52.0"},
+        "docker_specs": {"rust_version": "1.64.0"},
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
@@ -829,26 +837,30 @@ SPECS_ASYNC_GRAPHQL = {
     },
     "1559": {
         "docker_specs": {"rust_version": "1.79.0"},
-        "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
-        "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
+        "pre_install": [
+            "sed -i '/^tracinglib = /a tracing = { version = \"0.1\", optional = true }' /testbed/Cargo.toml",
+            "sed -i 's/tracing = \\[\"tracinglib\"/tracing = [\"tracinglib\", \"dep:tracing\"/' /testbed/Cargo.toml",
+        ],
+        "install": [f"cargo test -p async-graphql {_ASYNC_GRAPHQL_PR1559_FEATURES} --no-run"],
+        "test_cmd": [f"cargo test -p async-graphql {_ASYNC_GRAPHQL_PR1559_FEATURES} --no-fail-fast"],
     },
     "562": {
-        "docker_specs": {"rust_version": "1.53.0"},
+        "docker_specs": {"rust_version": "1.64.0"},
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
     "574": {
-        "docker_specs": {"rust_version": "1.53.0"},
+        "docker_specs": {"rust_version": "1.64.0"},
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
     "584": {
-        "docker_specs": {"rust_version": "1.53.0"},
+        "docker_specs": {"rust_version": "1.64.0"},
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
     "741": {
-        "docker_specs": {"rust_version": "1.57.0"},
+        "docker_specs": {"rust_version": "1.64.0"},
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
