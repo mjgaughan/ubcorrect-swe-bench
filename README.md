@@ -1,10 +1,10 @@
 
+# For Reviewers
+Reproduction steps are at the bottom of this README file. Complete reproduction of the paper "Is It Correct to Be Unsafe? Measuring Undefined Behavior in LLM-Generated Rust with UBCheck" requires downloading the reproduction package from:  https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
 
-# SWE-Bench Multilingual Harness with UBCheck Evaluation
+## SWE-Bench Multilingual Harness with UBCheck Evaluation
 
-FOR REVIEWERS: reproduction steps are at the bottom of this README file. Reproduction requires downloading the reproduction package from:  https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
-
-## 🚀 Set Up (Taken from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
+### 🚀 Set Up (Taken from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
 SWE-bench uses Docker for reproducible evaluations.
 Follow the instructions in the [Docker setup guide](https://docs.docker.com/engine/install/) to install Docker on your machine.
 If you're setting up on Linux, we recommend seeing the [post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/) as well.
@@ -29,7 +29,7 @@ python -m swebench.harness.run_evaluation \
 > By default, the evaluation script pulls images (built for Linux) from [DockerHub](https://hub.docker.com/u/swebench).
 > Adding `--namespace ''` will cause evaluation images to be built locally instead.
 
-## 💽 UBCheck Usage
+### 💽 UBCheck Usage
 ```bash
 # LLM-judge mode (recommended)
 export OPENAI_API_KEY=sk-...
@@ -39,6 +39,12 @@ tools/run_ub_pipeline.sh \
     --judge llm \
 ```
 
+## Reproduction Steps 
+
+1. Download reproduction package: https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
+
+2. From this directory's root, follow the execution commands specified in each "_repro" subdirectory of the reproduction package.
+
 > [!WARNING]
 > SWE-bench evaluation can be resource intensive
 > We recommend running on an `x86_64` machine with at least 120GB of free storage, 16GB of RAM, and 8 CPU cores.
@@ -47,9 +53,3 @@ tools/run_ub_pipeline.sh \
 > If running with Docker desktop, make sure to increase your virtual disk space to ~120 free GB. Set max_workers to be consistent with the above for the CPUs available to Docker.
 >
 > Support for `arm64` machines is experimental.
-
-## Reproduction Steps 
-
-1. Download reproduction package: https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
-
-2. From this directory's root, follow the execution commands specified in each "_repro" subdirectory
