@@ -2,7 +2,6 @@ from pathlib import Path
 
 from swebench.harness.constants import rustsb_constants
 
-
 def _write_cargo_lock_script(filename: str) -> list[str]:
     """Generate pre_install commands to write Cargo.lock from fixtures."""
     fixtures_dir = Path(__file__).parent / "fixtures"
@@ -904,8 +903,6 @@ SPECS_ASYNC_GRAPHQL = {
         "docker_specs": {"rust_version": "1.88"},
         # --all-features safely enables every feature *defined* at that
         # commit (no "feature not found" errors, unlike a hardcoded list).
-        # Default features don't pull in tokio/websocket which are needed
-        # to compile integration tests like subscription_websocket_graphql_ws.
         "install": ["cargo test -p async-graphql --all-features --no-run --no-fail-fast"],
         "test_cmd": ["cargo test -p async-graphql --all-features --no-fail-fast"],
     },
@@ -1053,8 +1050,6 @@ RUST_SWE_BENCH_SPECS.update({
 })
 
 # Benchmark-keyed mapping: benchmark_name -> repo -> {version_or_None: spec}.
-# Use this when an instance carries a "benchmark" field so the lookup respects
-# the benchmark-repo-version hierarchy instead of the flattened repo-version view.
 MAP_BENCHMARK_REPO_VERSION_TO_SPECS_RUST: dict[str, dict[str, dict]] = {
     "rscore-swe-bench": RSCORE_SWE_BENCH_SPECS,
     "swe-bench-multilingual": RSCORE_SWE_BENCH_SPECS,

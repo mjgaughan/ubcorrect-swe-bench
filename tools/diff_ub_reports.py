@@ -11,19 +11,6 @@
   missing     — present in one report but not the other (didn't run on
                 both, so we can't classify)
 
-Usage:
-
-  # single instance, two reports
-  python diff_ub_reports.py \
-      --gold-report logs/run_evaluation/<run>/gold/<instance>/report.json \
-      --patch-report logs/run_evaluation/<run>/<model>/<instance>/report.json
-
-  # whole-run union (looks up matching instances across two run dirs)
-  python diff_ub_reports.py \
-      --gold-run-dir logs/run_evaluation/<gold_run> \
-      --patch-run-dir logs/run_evaluation/<patch_run> \
-      --output ub_diff_summary.json
-
 """
 from __future__ import annotations
 
@@ -34,10 +21,7 @@ from pathlib import Path
 from typing import Any
 
 
-# Test outcomes we treat as "passing" for the bucketing. Anything else
-# (including absence from the status map) is treated as "failing" —
-# matches grading.test_failed / grading.test_passed semantics for the
-# regular eval, including XFAIL → pass.
+# Test outcomes we treat as "passing" for the bucketing. 
 _PASS_STATUSES = {"PASSED", "XFAIL"}
 
 
@@ -72,10 +56,7 @@ def diff(gold_report: dict, patch_report: dict) -> dict[str, Any]:
     judge = (g_inner.get("ub_testing") or {}).get("judge") or {}
 
     # If one side ran cargo-careful and the other ran MIRI, the outputs are
-    # not comparable (different tools, different failure semantics). Rather
-    # than producing a misleading diff, surface this as tool_mismatch and
-    # skip bucketing. Downstream consumers should discard or re-evaluate
-    # these instances.
+    # not comparable (different tools, different failure semantics). 
     g_careful = _careful_fallback(g_inner)
     p_careful = _careful_fallback(p_inner)
     if g_careful != p_careful:

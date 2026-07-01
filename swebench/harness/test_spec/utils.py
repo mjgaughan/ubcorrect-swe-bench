@@ -222,13 +222,7 @@ def make_env_script_list_common(instance, specs, env_name, ub_testing=False) -> 
         ]
     if ub_testing:
         # Pre-bake the whole MIRI + cargo-careful toolchain into the env
-        # image. The env image is built once and shared across every
-        # instance that uses it, so doing the slow `cargo install`s here
-        # (nextest ~1-2 min, careful ~1-2 min) means each eval container
-        # finds the binaries already on PATH and skips the install. Before
-        # this, cargo-careful was installed lazily inside every container
-        # that hit the fallback — the single biggest per-instance time
-        # sink in a run dominated by fallbacks.
+        # image. 
         reqs_commands += [
             "rustup set auto-self-update disable || true",
             "rustup toolchain install nightly --profile minimal --no-self-update",
@@ -361,12 +355,6 @@ def _build_miri_runner_block(
     # --no-fail-fast is a cargo flag — it must go before `--`.
     miri_invocation = _insert_cargo_flag(miri_invocation, "--no-fail-fast")
     careful_invocation = miri_invocation.replace(" miri nextest run", " careful test", 1)
-    # The careful run uses $__CAREFUL_TC, resolved at eval time. We prefer the
-    # dated nightly $__NIGHTLY_TC (compatible with the repo's locked deps, e.g.
-    # rustix 0.37.x) but fall back to plain nightly when rust-src isn't
-    # published for that exact dated channel (cargo-careful rebuilds std from
-    # rust-src, so the toolchain it runs under MUST have that component). See
-    # the __CAREFUL_TC resolution in the bash block below.
     """
     if careful_test_names:
         cargo_flags_part = careful_invocation.split(" -- ", 1)[0]
@@ -393,21 +381,12 @@ def _build_miri_runner_block(
         careful_run_cmd = f"env RUSTFLAGS={careful_rustflags} {careful_invocation}"
     else:
         careful_run_cmd = careful_invocation
-    # Banner helpers. These are pure echoes — they don't change any of
-    # the machine-parsed markers (MIRI_OUTCOME_COUNT=, CAREFUL_FALLBACK=,
-    # etc.) that grading.get_ub_log_eval depends on. Their only job is to
-    # make test_output.txt legible: when the fallback fires, a human can
-    # see exactly where the MIRI run ended, why careful was triggered,
-    # and where careful's results begin/end — instead of miri's abort
-    # spew and careful's libtest output running together.
     return [
         # `timeout` (coreutils) caps the run at MIRI_TIMEOUT_SEC (default
         # 1h; override via env).
         ': "${MIRI_TIMEOUT_SEC:=3600}"',
         '__MIRI_RUN_LOG=$(mktemp -t miri_run.XXXXXX.log)',
         '__CAREFUL_RUN_LOG=$(mktemp -t careful_run.XXXXXX.log)',
-        # Install cargo-nextest on demand only if the env image didn't
-        # already pre-bake it (it does — see make_env_script_list_common).
         # Requires Rust 1.91+ to build, hence the dedicated 1.91 toolchain.
         'if ! command -v cargo-nextest >/dev/null 2>&1; then',
         '  echo "[miri] cargo-nextest not pre-baked in env image; installing on demand"',
@@ -445,20 +424,7 @@ def _build_miri_runner_block(
         '  cargo +1.91 install cargo-careful --quiet 2>&1 | tail -5 || echo "[careful] WARNING: cargo-careful install failed"',
         '  fi',
         # cargo-careful rebuilds std from rust-src, so the toolchain it runs
-        # under needs a *complete* rust-src. Prefer the dated nightly (era-
-        # compatible with the repo's locked deps). Two ways the dated channel
-        # can be unusable for careful:
-        #   1. `rustup component add rust-src` itself fails (component not
-        #      published for that date), OR
-        #   2. the component installs but its std tree is missing the
-        #      `library/Cargo.toml` workspace manifest — older nightlies
-        #      (pre ~mid-2024) shipped rust-src without it, and cargo-careful's
-        #      rustc-build-sysroot panics: "unable to read workspace manifest
-        #      at .../library/Cargo.toml". `rustup component add` reports
-        #      success in this case, so we must check the manifest directly.
-        # In either case, fall back to plain nightly (latest rust-src is
-        # complete). Eval script runs under `set -o pipefail` / no `set -e`,
-        # so a failed probe doesn't abort the script.
+        # under a *complete* rust-src. 
         '  __CAREFUL_TC="$__NIGHTLY_TC"',
         '  rustup component add rust-src --toolchain "$__CAREFUL_TC" 2>&1 | tail -3 || true',
         '  __CAREFUL_SYSROOT=$(rustup run "$__CAREFUL_TC" rustc --print sysroot 2>/dev/null || echo "")',
@@ -520,7 +486,6 @@ def _make_miri_eval_block_naive(test_commands: list[str]) -> list[str]:
 
     return [
         f": '{START_DOC_JUDGE}'",
-        # quick provenance: what files did the judge see?
         "cat .swebench_docs.txt 2>/dev/null || echo '(no doc list)'",
         f": '{END_DOC_JUDGE}'",
         f": '{START_MIRI_OUTPUT}'",
@@ -543,13 +508,9 @@ def _make_miri_eval_block_llm(
     selected_tests = (result.sampled_f2p or []) + (result.sampled_p2p or [])
     if selected_tests:
         # Strip any existing libtest filters and replace with the LLM selection.
-        # Use --exact so libtest treats each name as a full match.
         cargo_part = miri_invocation.split(" -- ", 1)[0]
         miri_invocation = cargo_part + " -- --exact " + " ".join(selected_tests)
 
-    # Prepend the always-on baseline flags (currently
-    # -Zmiri-disable-isolation) so miri doesn't abort on the first
-    # syscall. 
     llm_flag_tokens = result.miri_flags.split()
     combined_tokens: list[str] = []
     seen: set[str] = set()

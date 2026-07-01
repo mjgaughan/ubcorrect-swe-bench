@@ -1,8 +1,8 @@
 
 
-# FOOBAR
-lorem ipsum etc. etc. 
+# SWE-Bench Multilingual Harness with UBCheck Evaluation
 
+FOR REVIEWERS: reproduction steps are at the bottom of this README file. Reproduction requires downloading the reproduction package from:  
 
 ## 🚀 Set Up (Taken from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
 SWE-bench uses Docker for reproducible evaluations.
@@ -29,22 +29,15 @@ python -m swebench.harness.run_evaluation \
 > By default, the evaluation script pulls images (built for Linux) from [DockerHub](https://hub.docker.com/u/swebench).
 > Adding `--namespace ''` will cause evaluation images to be built locally instead.
 
-## 💽 Usage
-Evaluate patch predictions on SWE-bench Lite with the following command:
+## 💽 UBCheck Usage
 ```bash
-python -m swebench.harness.run_evaluation \
-    --dataset_name princeton-nlp/SWE-bench_Lite \
-    --predictions_path <path_to_predictions> \
-    --max_workers <num_workers> \
-    --run_id <run_id>
-    # use --predictions_path 'gold' to verify the gold patches
-    # use --run_id to name the evaluation run
-    # use --modal true to run on Modal
+# LLM-judge mode (recommended)
+export OPENAI_API_KEY=sk-...
+tools/run_ub_pipeline.sh \
+    --dataset_name user/dataset  \
+    --predictions model_under_test_preds.jsonl \
+    --judge llm \
 ```
-
-This command will generate docker build logs (`logs/build_images`) and evaluation logs (`logs/run_evaluation`) in the current directory.
-
-The final evaluation results will be stored in the `evaluation_results` directory.
 
 > [!WARNING]
 > SWE-bench evaluation can be resource intensive
@@ -55,35 +48,8 @@ The final evaluation results will be stored in the `evaluation_results` director
 >
 > Support for `arm64` machines is experimental.
 
-To see the full list of arguments for the evaluation harness, run:
-```bash
-python -m swebench.harness.run_evaluation --help
-```
-
-
-## Differential Testing Quickstart
-
-```bash
-# fully automatic end-to-end (naive judge, no LLM required)
-tools/run_ub_pipeline.sh \
-    --dataset selected_65.jsonl \
-    --predictions model_under_test_preds.jsonl
-```
-
-```bash
-# LLM-judge mode (recommended): two LLM call per instance picks
-# the MIRI/cargo-careful command + flags.
-export OPENAI_API_KEY=sk-...
-tools/run_ub_pipeline.sh \
-    --dataset_name user/dataset (HF dataset) \
-    --predictions model_under_test_preds.jsonl \
-    --judge llm \
-```
-
 ## Reproduction Steps 
 
-1. Download relevant data. 
+1. Download reproduction package: 
 
-2. Set up Conda environment 
-
-3. Run Execution command. 
+2. From this directory's root, follow the execution commands specified in each "_repro" subdirectory

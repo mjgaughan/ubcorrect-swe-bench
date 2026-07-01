@@ -1,10 +1,7 @@
 """Pre-compute LLM JudgeResult artifacts for a (dataset, predictions) pair.
 
 Runs the LLM judge once per (gold_patch, prediction.model_patch) pair
-and writes <out_dir>/<instance_id>.json. The harness consumes that
-directory via --ub_judge_artifacts_dir so both gold and prediction
-containers get the same pinned MIRI command -- that's how the
-differential signal stays meaningful.
+and writes <out_dir>/<instance_id>.json. 
 
 usage:
 
@@ -19,9 +16,6 @@ HuggingFace repo name (e.g. "user2f86/rustbench"), a local .jsonl/.json
 file with full SWE-bench instance fields, or a local .parquet file.
 Only the instance IDs present in --predictions are fetched/filtered.
 
-The orchestrator (tools/run_ub_pipeline.sh) calls this before invoking
-the harness; you can also invoke it standalone to inspect / re-use the
-artifacts across runs.
 """
 from __future__ import annotations
 

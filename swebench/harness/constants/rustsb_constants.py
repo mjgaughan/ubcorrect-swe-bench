@@ -1,3 +1,7 @@
+"""
+Copied over from https://github.com/GhabiX/Rust-SWE-Bench
+"""
+
 from enum import Enum
 from pathlib import Path
 from typing import TypedDict
@@ -81,9 +85,6 @@ class TestStatus(Enum):
     SKIPPED = "SKIPPED"
     ERROR = "ERROR"
 
-
-# TEST_PYTEST = "pytest --no-header -rA --tb=no -p no:cacheprovider"
-# TEST_PYTEST_VERBOSE = "pytest -rA --tb=long -p no:cacheprovider"
 
 TEST_CARGO = "cargo test --no-fail-fast --all-features"
 

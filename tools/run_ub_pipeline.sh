@@ -8,11 +8,6 @@
 #      gold.<RUN_ID>.json picks up per-instance regressed/preserved/
 #      progressed buckets via tools/diff_ub_reports.
 #
-# Optional LLM-judge pre-step (--judge=llm): before the two harness
-# runs, makes one LLM call per (instance, prediction) pair to pin a
-# MIRI command/flag set. Both gold and prediction containers consume
-# the same pinned command via --ub_judge_artifacts_dir, so the diff
-# stays meaningful.
 #
 # Usage:
 #   tools/run_ub_pipeline.sh \
@@ -35,10 +30,6 @@
 # Gold patch data is fetched from it automatically based on the
 # instance IDs present in --predictions; no local copy is required.
 #
-# Output:
-#   gold.<patch_tag>.json — the patch-run summary, with ub_per_instance
-#                          and ub_patch_regressed_ids embedded.
-#   stdout — quick headline (resolved / regressed / errored counts).
 
 set -euo pipefail
 
@@ -95,11 +86,6 @@ if ! docker ps >/dev/null 2>&1 && command -v sg >/dev/null && getent group docke
 fi
 
 _run_evaluation() {
-    # Pass args through as an array so empty values (like --namespace '')
-    # survive without being collapsed by the shell. Using `eval` here
-    # word-splits the joined string and silently drops empty tokens —
-    # which manifested as `argument -n/--namespace: expected one argument`
-    # at the harness CLI.
     if [[ -n "$_docker_group_prefix" ]]; then
         # `sg` runs its argument as a single shell command string, so we
         # have to printf-quote each arg back to a safe shell literal.
@@ -111,10 +97,7 @@ _run_evaluation() {
     fi
 }
 
-# Optional step 0: LLM judge precompute. One LLM call per (instance,
-# prediction) pair; writes <judge_artifacts>/<instance_id>.json. Both
-# the gold and patch harness runs below read from this dir so they
-# share the same MIRI command per instance.
+# Optional step 0: LLM judge precompute.
 JUDGE_EXTRA_FLAGS=()
 if [[ "$JUDGE" == "llm" ]]; then
     if [[ -z "$JUDGE_ARTIFACTS" ]]; then
@@ -139,8 +122,7 @@ fi
 if [[ -z "$REUSE_GOLD" ]]; then
     echo "[ub-pipeline] step 1/2: running GOLD with --ub_testing  (run_id=${GOLD_TAG})"
     # Build a gold-predictions file by fetching the canonical patch for each
-    # instance ID from the HF dataset. Only the IDs present in PREDICTIONS
-    # are fetched so we don't download the whole dataset unnecessarily.
+    # instance ID from the HF dataset. 
     GOLD_PREDS=$(mktemp -t ub_gold_preds.XXXXXX.jsonl)
     python3 - "$DATASET_NAME" "$SPLIT" "$PREDICTIONS" "$GOLD_PREDS" <<'PY'
 import json, sys

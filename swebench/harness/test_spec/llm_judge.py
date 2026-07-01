@@ -1,15 +1,6 @@
 """LLM judge for the differential UB-testing pipeline.
 
-Stripped-down rewrite of the PatchDiff judge for our setting. The judge
-takes a (gold_patch, prediction_patch) pair plus repo metadata and emits
-a structured artifact describing how to differentially Miri-test them:
-
-The output is what gets persisted as a per-instance sidecar
-(.swebench_llm_judge.json) and read by both gold and prediction
-containers — that's how we keep the same MIRI invocation flowing to
-both sides of the differential.
-
-Methodology citation (the prompting approach is derived from):
+The prompting approach is derived from:
   You Wang, Michael Pradel, Zhongxin Liu. 2026. "Are 'Solved Issues' in
   SWE-bench Really Solved Correctly? An Empirical Study." ICSE'26.
   https://doi.org/10.1145/3744916.3764576
@@ -87,8 +78,6 @@ _RATE_LIMIT_MAX_DELAY  = 120.0
 
 
 def _serialize_usage(usage) -> dict:
-    """Recursively convert a litellm usage object to JSON-safe primitives.
-    """
     if usage is None:
         return {}
     if isinstance(usage, dict):
@@ -278,11 +267,6 @@ def _judge_careful_flags(
     documentation: str,
     model: str,
 ) -> tuple[list[str], str, str, Optional[str], dict]:
-    """Ask the LLM to pick cargo-careful RUSTFLAGS for the careful fallback.
-
-    Returns (flags_list, rationale, user_prompt, raw_response, usage).
-    On any failure returns ([], "[fallback] ...", user_prompt, None, {}).
-    """
     system = render_careful_system_prompt()
     user = render_careful_user_prompt(
         instance_id=instance_id,

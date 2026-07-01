@@ -35,6 +35,7 @@ dependencies = [
     "tenacity",
     "tqdm",
     "unidiff",
+    "litellm",
 ]
 
 [project.optional-dependencies]
