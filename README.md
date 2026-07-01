@@ -2,7 +2,7 @@
 
 # SWE-Bench Multilingual Harness with UBCheck Evaluation
 
-FOR REVIEWERS: reproduction steps are at the bottom of this README file. Reproduction requires downloading the reproduction package from:  
+FOR REVIEWERS: reproduction steps are at the bottom of this README file. Reproduction requires downloading the reproduction package from:  https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
 
 ## 🚀 Set Up (Taken from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
 SWE-bench uses Docker for reproducible evaluations.
@@ -50,6 +50,6 @@ tools/run_ub_pipeline.sh \
 
 ## Reproduction Steps 
 
-1. Download reproduction package: 
+1. Download reproduction package: https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
 
 2. From this directory's root, follow the execution commands specified in each "_repro" subdirectory
