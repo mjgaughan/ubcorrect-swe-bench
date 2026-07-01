@@ -39,11 +39,11 @@ tools/run_ub_pipeline.sh \
     --judge llm \
 ```
 
-## Reproduction Steps 
+# Reproduction Steps 
 
 1. Download reproduction package: https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
 
-2. From this directory's root, follow the execution commands specified in each "_repro" subdirectory of the reproduction package.
+2. From this directory's root, follow the execution commands specified in the readme.txt file within each "_repro" subdirectory of the reproduction package.
 
 > [!WARNING]
 > SWE-bench evaluation can be resource intensive
