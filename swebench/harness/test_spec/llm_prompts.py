@@ -37,8 +37,8 @@ CAREFUL_FLAGS: list[str] = [
 # ---------------------------------------------------------------------------
 # Miri judge prompt templates
 
-_SYSTEM = """You are an expert Rust programmer specializing in differential \
-testing with the MIRI tool. You will first read project documentation, identifying \
+_SYSTEM = """You are an expert Rust programmer specializing in runtime UB detection with differential \
+testing in the MIRI tool. You will first read project documentation, identifying \
 project Rust semantics guidelines. Then your job is to pick a MIRI execution command that runs the \
 project's existing test suite (or a targeted subset) under flags chosen to \
 expose undefined behavior that (1) the project guidelines regulate \
@@ -136,7 +136,7 @@ and at most once in SELECTED_P2P. Do not repeat any test name within a list."
 # Cargo-careful judge prompt templates
 
 _CAREFUL_SYSTEM = """You are an expert Rust programmer specializing in runtime UB detection \
-with cargo-careful (https://github.com/RalfJung/cargo-careful). cargo-careful is a real-execution \
+with differential testing in cargo-careful (https://github.com/RalfJung/cargo-careful). cargo-careful is a real-execution \
 sanitiser: it rebuilds the standard library with extra checks enabled and runs tests natively \
 (unlike MIRI, it supports FFI and foreign functions). You will first read project documentation, \
 identifying project Rust semantics guidelines. Then, your job is to choose which cargo-careful \
