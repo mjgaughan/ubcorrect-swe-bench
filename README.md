@@ -2,6 +2,8 @@
 # For CHASE 2027 Reviewers
 Reproduction steps are provided at the bottom of this README file. Complete reproduction of the paper "Is It Correct to Be Unsafe? Automatic Verification of Repository Coding Rules in LLM Rust Benchmarks" requires this library and the [reproduction package](https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507).
 
+Comprehensive instructions for reproducing study results can be found in the README.txt in the root of the reproduction package. 
+
 ## SWE-Bench Multilingual Evaluation Harness with UBCheck Evaluation
 
 ### 🚀 Set Up (Documentation from from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
@@ -15,6 +17,8 @@ Finally, to build SWE-bench from source, follow these steps:
 cd SWE-bench
 pip install -e .
 ```
+
+NOTE: you must have write permissions within your machine's Docker group to execute this program
 
 Test your installation by running:
 ```bash
