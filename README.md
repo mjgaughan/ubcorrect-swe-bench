@@ -1,17 +1,17 @@
 
 # For CHASE 2027 Reviewers
-Reproduction steps are provided at the bottom of this README file. Complete reproduction of the paper "Is It Correct to Be Unsafe? Automatic Verification of Repository Coding Rules in LLM Rust Benchmarks" requires this library and the [reproduction package](https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507).
+Reproduction steps are at the bottom of this README file. Complete reproduction of the paper "Is It Correct to Be Unsafe? Measuring Undefined Behavior in LLM-Generated Rust with UBCheck" requires downloading the reproduction package from:  https://dataverse.harvard.edu/previewurl.xhtml?token=488794be-1caa-4c55-aece-3b9f3e4c1507
 
-## SWE-Bench Multilingual Evaluation Harness with UBCheck Evaluation
+## SWE-Bench Multilingual Harness with UBCheck Evaluation
 
-### 🚀 Set Up (Documentation from from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
+### 🚀 Set Up (Taken from [original SWE-Bench Documentation](https://github.com/SWE-bench/SWE-bench/blob/main/README.md))
+SWE-bench uses Docker for reproducible evaluations.
 Follow the instructions in the [Docker setup guide](https://docs.docker.com/engine/install/) to install Docker on your machine.
 If you're setting up on Linux, we recommend seeing the [post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/) as well.
 
-First, install the UBCheck SWE-Bench harness from the [anonymized repo](https://dataverse.harvard.edu/previewurl.xhtml?token=c6b99398-d400-4e81-a679-eef2df9324fb). This link will be changed to a public GitHub repository upon publication. 
-
 Finally, to build SWE-bench from source, follow these steps:
 ```bash
+git clone TK Install from REPO TK
 cd SWE-bench
 pip install -e .
 ```
@@ -47,7 +47,7 @@ tools/run_ub_pipeline.sh \
 
 > [!WARNING]
 > SWE-bench evaluation can be resource intensive
-> We recommend running on an `x86_64` machine with at least 240GB of free storage, 16GB of RAM, and 8 CPU cores.
+> We recommend running on an `x86_64` machine with at least 120GB of free storage, 16GB of RAM, and 8 CPU cores.
 > We recommend using fewer than `min(0.75 * os.cpu_count(), 24)` for `--max_workers`.
 >
 > If running with Docker desktop, make sure to increase your virtual disk space to ~120 free GB. Set max_workers to be consistent with the above for the CPUs available to Docker.
